@@ -82,15 +82,34 @@ uncommitted editable overlay.
 
 ### Publishing snapshot builds
 
-The manual `Release` workflow runs CI, stamps the distribution and all six plugin manifests
-with one `BASE.UTCSTAMP.RUN.ATTEMPT` version, and checks the resulting wheel. By default it
-retains artifacts without uploading. Set `publish=true` to upload to the private staging index
-(`prereleases`), using the `CLOUDREPO_USERNAME` / `CLOUDREPO_PASSWORD` secrets.
+The manual `Release` workflow runs CI, numbers the distribution and all six plugin manifests
+with one staged version, and checks the resulting wheel. By default it retains artifacts without
+uploading. Set `publish=true` to upload to the private staging index (`prereleases`), using the
+`CLOUDREPO_USERNAME` / `CLOUDREPO_PASSWORD` secrets.
+
+Staged builds are pre-releases numbered `X.Y.Z.devN`, where `X.Y.Z` is the version in
+`pyproject.toml` and `N` is the workflow's run number times 100 plus the run attempt, for example
+`0.2.5.dev6601`. They sort below the `X.Y.Z` release and above earlier `X.Y.Z.devN` builds, and a
+re-run gets a version of its own.
 
 Catalog entries should name that exact version in both `version` and the install requirement.
 Each new snapshot then appears as an update in the Hub. The source checkout keeps its normal
-three-part version. Public PyPI publication uses a matching `vX.Y.Z` tag and verifies
-distribution/manifest agreement; the SDK 0.7 line these plugins require is not on PyPI yet.
+three-part version.
+
+### Releasing
+
+Public PyPI publication uses a matching `vX.Y.Z` tag and verifies distribution/manifest agreement.
+In source, the distribution requires the 3lc and SDK lines it builds against
+(`3lc>=3.5.0.dev0`, `3lc-compute-plugin-sdk>=0.7.0.dev0`). On a `vX.Y.Z` tag the release job writes
+the release floors (`>=3.5.0`, `>=0.7.0`, by `scripts/release_floors.py`) and refuses to publish
+until those versions are released on PyPI, so release 3lc and the SDK first and push the tag only
+once their PyPI uploads have finished. Right after an upload PyPI can still answer 404 from its
+cache; rerun the job then. Before tagging, drop the staging sources for 3lc and the SDK from
+`[tool.uv.sources]` and relock, so the release is tested with the released versions; the release
+job refuses a `uv.lock` that takes either from another index. After the tag, raise `version` in
+`pyproject.toml` and the plugin manifests on `main`: a staged run refuses a version that is
+already tagged, since its `X.Y.Z.devN` would sort below the release. The steps are listed at the
+top of `.github/workflows/release.yml`.
 
 ### Editor autocomplete for `ui.html` (the JS bridge)
 

@@ -10,7 +10,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "3lc-compute-plugins"
-version = "0.2.4"
+version = "0.2.5"
 description = "Open, first-party plugins for the 3LC compute service."
 readme = "README-wheel.md"
 requires-python = ">=3.11"
@@ -21,10 +21,11 @@ classifiers = ["License :: OSI Approved :: Apache Software License"]
 # its own extra below and are installed only into that plugin's venv. The SDK brings the `tlc` data
 # plane (`3lc[pandas]`) and the `tlc_plugin_sdk.shared.*` helpers every plugin uses. The direct
 # `3lc` line floors the core on the staged build: uv admits a pre-release only for a direct
-# requirement that names one.
+# requirement that names one. Each floor names the line; the release job writes the release floor
+# (scripts/release_floors.py).
 dependencies = [
-    "3lc>=3.5.0.dev149866,<4.0.0",
-    "3lc-compute-plugin-sdk>=0.7.0,<0.8.0",
+    "3lc>=3.5.0.dev0,<4.0.0",
+    "3lc-compute-plugin-sdk>=0.7.0.dev0,<0.8.0",
 ]
 
 # Per-plugin extras — installed ONLY into that plugin's provisioned venv. Provisioning opts into
@@ -64,6 +65,12 @@ splitter = "tlc_plugin_splitter"
 table_statistics = "tlc_plugin_table_statistics"
 image_metrics = "tlc_plugin_image_metrics"
 
+# The release job rewrites the first-party floors in pyproject.toml after the lock was made, so a
+# uv.lock in the source archive would not match it (`uv sync --locked` fails). The lock stays in
+# the repo.
+[tool.hatch.build.targets.sdist]
+exclude = ["uv.lock"]
+
 [tool.hatch.build.targets.wheel]
 packages = [
     "src/tlc_plugin_importer",
@@ -77,7 +84,8 @@ packages = [
 # Unreleased 3LC builds (the staged 3lc core and SDK 0.7) resolve from the staging index;
 # everything else from public PyPI. The index is `explicit`, so only the dists routed to it in [tool.uv.sources] come from
 # there. Credentials: UV_INDEX_STAGING_USERNAME / UV_INDEX_STAGING_PASSWORD (see README.md).
-# Drop a dist's source line once the version it needs is released on PyPI. For local SDK/3lc
+# Drop a dist's source line once the version it needs is released on PyPI, and relock: a release
+# is tagged only with 3lc and the SDK locked from PyPI. For local SDK/3lc
 # development, swap in an UNCOMMITTED editable path source (a committed relative `path = ...`
 # source breaks remote consumers: uv reads it as a subdirectory of this repo).
 [[tool.uv.index]]
