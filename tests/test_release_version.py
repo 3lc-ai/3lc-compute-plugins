@@ -15,7 +15,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "release_version.py"
-STAGED = "0.2.4.20260916090000.42.1"
+STAGED = "0.2.4.dev4201"
 
 
 @pytest.fixture
@@ -50,6 +50,15 @@ def test_drift_refuses_to_stamp_any_file(release_tree: Path) -> None:
     result = run_version(release_tree, "--stamp", STAGED)
     assert result.returncode != 0
     assert "expected version" in result.stderr
+    assert {path: path.read_bytes() for path in before} == before
+
+
+@pytest.mark.parametrize("version", ["0.2.4.20260916090000.42.1", "0.2.4.20260916090000", "0.2.4rc1", "0.2.4.dev"])
+def test_stamp_refuses_a_version_that_is_not_a_release_or_staged_build(release_tree: Path, version: str) -> None:
+    before = {path: path.read_bytes() for path in release_tree.rglob("*.toml")}
+    result = run_version(release_tree, "--stamp", version)
+    assert result.returncode != 0
+    assert "staged build X.Y.Z.devN" in result.stderr
     assert {path: path.read_bytes() for path in before} == before
 
 

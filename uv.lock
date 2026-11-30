@@ -75,7 +75,7 @@ pandas = [
 
 [[package]]
 name = "3lc-compute-plugin-sdk"
-version = "0.7.0.20261105090439.58.1"
+version = "0.7.0.dev6601"
 source = { registry = "https://pypi.3lc.ai/repositories/prereleases/" }
 dependencies = [
     { name = "3lc", extra = ["pandas"] },
@@ -83,14 +83,14 @@ dependencies = [
     { name = "multidict" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://pypi.3lc.ai/repositories/prereleases/3lc-compute-plugin-sdk/3lc_compute_plugin_sdk-0.7.0.20261105090439.58.1.tar.gz" }
+sdist = { url = "https://pypi.3lc.ai/repositories/prereleases/3lc-compute-plugin-sdk/3lc_compute_plugin_sdk-0.7.0.dev6601.tar.gz" }
 wheels = [
-    { url = "https://pypi.3lc.ai/repositories/prereleases/3lc-compute-plugin-sdk/3lc_compute_plugin_sdk-0.7.0.20261105090439.58.1-py3-none-any.whl" },
+    { url = "https://pypi.3lc.ai/repositories/prereleases/3lc-compute-plugin-sdk/3lc_compute_plugin_sdk-0.7.0.dev6601-py3-none-any.whl" },
 ]
 
 [[package]]
 name = "3lc-compute-plugins"
-version = "0.2.4"
+version = "0.2.5"
 source = { editable = "." }
 dependencies = [
     { name = "3lc" },
@@ -126,8 +126,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "3lc", specifier = ">=3.5.0.dev149866,<4.0.0", index = "https://pypi.3lc.ai/repositories/prereleases/" },
-    { name = "3lc-compute-plugin-sdk", specifier = ">=0.7.0,<0.8.0", index = "https://pypi.3lc.ai/repositories/prereleases/" },
+    { name = "3lc", specifier = ">=3.5.0.dev0,<4.0.0", index = "https://pypi.3lc.ai/repositories/prereleases/" },
+    { name = "3lc-compute-plugin-sdk", specifier = ">=0.7.0.dev0,<0.8.0", index = "https://pypi.3lc.ai/repositories/prereleases/" },
     { name = "numpy", marker = "extra == 'image-metrics'" },
     { name = "numpy", marker = "extra == 'importer'" },
     { name = "numpy", marker = "extra == 'splitter'" },

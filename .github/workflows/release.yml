@@ -1,12 +1,23 @@
 name: Release
 
 # Tag (`v*`) pushes publish to public PyPI via Trusted Publishing (GitHub OIDC, no secrets).
-# To cut a release: bump `version` in pyproject.toml AND every plugin's plugin.toml (they move
-# together — see CHANGELOG 0.1.2), regenerate uv.lock, update CHANGELOG.md, commit, then push
-# a tag `vX.Y.Z` that matches the version.
+# To cut a release:
+#   1. Release on PyPI the 3lc and plugin SDK versions the floors in pyproject.toml name. Push the
+#      tag only once their PyPI uploads have finished.
+#   2. Drop the `"3lc"` and `3lc-compute-plugin-sdk` lines from [tool.uv.sources] in pyproject.toml
+#      and relock (`uv lock`), so uv.lock takes both from PyPI and the tag's test job tests the
+#      released versions. The tag job refuses a uv.lock that takes either from any other index.
+#   3. Set `version` in pyproject.toml AND every plugin's plugin.toml (they move together) to the
+#      release, update CHANGELOG.md, commit.
+#   4. Push a tag `vX.Y.Z` that matches the version. Right after an upload, PyPI's JSON can still
+#      answer 404 from its cache and the tag job then says the version is not released: rerun the
+#      job.
+#   5. On main, raise `version` in pyproject.toml and the plugin.toml files past the release. Staged
+#      builds number from it, and the staged job refuses a version whose `v` tag exists, since its
+#      X.Y.Z.devN builds would sort below the release.
 #
 # Manual runs build POC wheels for the private staging index. Publishing is an explicit input.
-# Package and plugin-manifest versions are stamped together; POC builds never reach PyPI.
+# Package and plugin-manifest versions are numbered together; staged builds never reach PyPI.
 #
 # NOTE: `uv build --no-sources` builds the umbrella WHEEL only — it does not resolve or install
 # the per-plugin dependency stacks. The wheel's metadata carries the SDK pin, resolved from
@@ -54,6 +65,15 @@ jobs:
 
       - name: Verify plugin manifests match pyproject version
         run: python scripts/release_version.py
+
+      # In source the 3lc and SDK floors name their lines (>=X.Y.Z.dev0). The release requires the
+      # releases: this writes >=X.Y.Z, and refuses a uv.lock that takes 3lc or the SDK from an index
+      # other than PyPI, a pre-release, local or build-stamped floor, or a version the requirements
+      # need that is not on PyPI.
+      - name: Write the release floors
+        run: >-
+          uv run --no-project --python 3.12 --with "packaging>=24"
+          python scripts/release_floors.py pyproject.toml --lock uv.lock
 
       # --no-sources strips [tool.uv.sources] so the released wheel never bakes in a dev
       # index/path override (the published artifact resolves deps from PyPI).
@@ -114,12 +134,25 @@ jobs:
           : "${UV_PUBLISH_USERNAME:?set the CLOUDREPO_USERNAME secret on the 'release' environment}"
           : "${UV_PUBLISH_PASSWORD:?set the CLOUDREPO_PASSWORD secret on the 'release' environment}"
 
-      # UTC ordering matches existing POC snapshots; run/attempt distinguish concurrent builds.
-      - name: Stamp distribution and plugin manifest versions
+      # A staged build is the pre-release X.Y.Z.devN, N = run number * 100 + attempt, so it sorts
+      # below the X.Y.Z release and above every earlier X.Y.Z.devN build, and a re-run of a run that
+      # already published gets a version of its own. Once vX.Y.Z is tagged, X.Y.Z.devN would sort
+      # below the release, so the job refuses until pyproject.toml names a later version.
+      - name: Number the distribution and plugin manifest versions
         run: |
           BASE=$(uv version --frozen --output-format json | jq -r '.version')
-          STAGED_VERSION="${BASE}.$(date -u +%Y%m%d%H%M%S).${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          rc=0
+          git ls-remote --exit-code --tags origin "refs/tags/v${BASE}" > /dev/null || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::v${BASE} is released; raise the version in pyproject.toml"
+            exit 1
+          elif [ "$rc" -ne 2 ]; then
+            echo "::error::could not list the tags of origin (git ls-remote exit $rc)"
+            exit 1
+          fi
+          STAGED_VERSION="${BASE}.dev$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))"
           python scripts/release_version.py --stamp "$STAGED_VERSION"
+          echo "staged build version: $STAGED_VERSION"
 
       - name: Build
         run: |
