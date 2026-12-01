@@ -115,7 +115,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: ubuntu-latest
-    environment: release
+    environment: staging
     env:
       UV_PUBLISH_URL: https://pypi.3lc.ai/repositories/prereleases
       UV_PUBLISH_USERNAME: ${{ secrets.CLOUDREPO_USERNAME }}
@@ -128,11 +128,11 @@ jobs:
         with:
           version: "0.8.15"
 
-      - name: Verify the 'release' environment is configured
+      - name: Verify the 'staging' environment is configured
         if: inputs.publish
         run: |
-          : "${UV_PUBLISH_USERNAME:?set the CLOUDREPO_USERNAME secret on the 'release' environment}"
-          : "${UV_PUBLISH_PASSWORD:?set the CLOUDREPO_PASSWORD secret on the 'release' environment}"
+          : "${UV_PUBLISH_USERNAME:?set the CLOUDREPO_USERNAME secret}"
+          : "${UV_PUBLISH_PASSWORD:?set the CLOUDREPO_PASSWORD secret}"
 
       # A staged build is the pre-release X.Y.Z.devN, N = run number * 100 + attempt, so it sorts
       # below the X.Y.Z release and above every earlier X.Y.Z.devN build, and a re-run of a run that
