@@ -23,6 +23,10 @@ group_icon_svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
 quick_action = true
 quick_action_label = "Split Table"
 quick_action_description = "Split a table into train/val/test sets"
+# A Hub that keeps pages hides this one while the person is elsewhere and shows it again as it was: the
+# chosen table, the ratios and a running split's progress (keep). A Compute Service or Hub that doesn't
+# know the name leaves it out, and the page opens fresh each time.
+capabilities = ["keep"]
 
 [runtime]
 isolation = "venv"

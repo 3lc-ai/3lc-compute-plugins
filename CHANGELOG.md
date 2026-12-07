@@ -164,6 +164,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Other changes
 
+- **Split stays as it was while you are elsewhere in the Hub.** Split asks to be kept (`[ui] capabilities
+  = ["keep"]`): a Hub that keeps pages hides it instead of closing it, and going back shows the chosen
+  table, the ratios and a running split's progress as they were. With a Hub or Compute Service that
+  doesn't keep pages, Split opens fresh as before.
 - **Merge, Split and Export use the Hub's table field (`<tlc-table-field>`).** Browse…, or a
   double-click in an empty table field, opens Browse Tables, which opens at the table the field holds.
   These three now need Hub 1.2.0 (`min_frontend_version`); an older Hub shows them disabled with an
