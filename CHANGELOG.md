@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Import says why the splits of a multi-split import (YOLO train, val and test) failed. The result used to
+  read only "Failed: train, val, test"; it now gives the reason once when every split failed alike, or one
+  line per split otherwise. A stopped split is listed as cancelled, not failed, and a split that landed keeps
+  its Open links when another split failed.
+
 - Merge and Export no longer report a stopped job as finished. A merge or export stopped before it ran says it
   was cancelled (an export killed partway says its output may hold part of the export), and one stopped too
   late to prevent its output says it finished before it could be stopped. A merge stopped while its tables load
