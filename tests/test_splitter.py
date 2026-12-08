@@ -260,4 +260,4 @@ def test_split_table_starts_a_named_job_and_is_ready_for_the_next(tmp_path: Path
 def test_the_page_lists_its_jobs_under_the_form() -> None:
     form_end = UI.index("<!-- How it works -->")
     assert UI.index("</tlc-job-list>") < form_end
-    assert UI.index('id="split-submit-btn"') < UI.index("<tlc-job-list>")
+    assert UI.index('id="split-submit-btn"') < UI.index('<tlc-job-list heading="Split table jobs">')
