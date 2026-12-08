@@ -96,17 +96,8 @@ def _execute_split(form_data: dict[str, Any]) -> dict[str, Any]:
         "success": True,
         "message": f"Split {n} rows into {', '.join(summary_parts)}.",
         "splits": results,
-        # Echoes the request's project_name (already the authoritative value used for
-        # job attribution above) so the UI can link back to the project — a split
-        # produces multiple sibling tables, so there's no single dataset/table to
-        # deep-link to the way a single-table result would.
-        "project_name": form_data.get("project_name", "").strip(),
-        "details": {
-            "source_rows": n,
-            "strategy": strategy,
-            "seed": seed,
-            **{r["name"]: r["rows"] for r in results},
-        },
+        # What the split was made with; each split's rows are its metrics.
+        "details": {"source rows": n, "strategy": strategy, "seed": seed},
     }
 
 
@@ -163,9 +154,8 @@ class SplitterPlugin(ComputePlugin):
     def get_ui_fragment(self) -> str:
         """Return the self-contained split wizard HTML+JS+CSS fragment."""
         if self._ui_cache is None:
-            # window.PluginJobs (the generic job-channel client the UI drives the split
-            # job with, and receives split_result through) is injected by the SDK's /ui
-            # handler — nothing to prepend here.
+            # window.PluginJobs (the generic job-channel client the UI starts the split
+            # job with) is injected by the SDK's /ui handler — nothing to prepend here.
             ui_path = Path(__file__).resolve().parent / "ui.html"
             self._ui_cache = ui_path.read_text(encoding="utf-8")
         return self._ui_cache
@@ -177,12 +167,11 @@ class SplitterPlugin(ComputePlugin):
     def run_job(self, ctx: JobContext) -> None:
         """Run a train/val/test split as a host job.
 
-        Validates the request (moved here from the old ``/execute`` route), runs
-        the split, reports per-split row counts as generic metrics, and emits the
-        structured ``split_result`` event the plugin UI renders (the flat generic
-        schema can't carry the per-split breakdown). Validation and execution
-        failures are raised so the job is marked failed and the message reaches
-        the UI via the generic channel.
+        Validates the request, runs the split, and reports it on the job's card: each
+        split's rows as a metric, the first split's table as the result Open goes to (the
+        splits are siblings in one project), and a ``summary`` output saying what was made
+        and how. Validation and execution failures are raised so the job is marked failed
+        with the message on its card.
 
         Args:
             ctx: Host-provided job context. ``ctx.params`` carries ``table_url``,
@@ -213,7 +202,8 @@ class SplitterPlugin(ComputePlugin):
         if not result.get("success"):
             raise RuntimeError(result.get("message") or "Split failed")
 
-        for split in result.get("splits", []):
+        for split in result["splits"]:
             ctx.metric(split["name"], split["rows"])
-        ctx.progress(percent=100, label=result.get("message", "Split complete"))
-        ctx.emit("split_result", result)
+        ctx.result(result["splits"][0]["url"])
+        ctx.output("summary", {"message": result["message"], "details": result["details"]})
+        ctx.progress(percent=100, label="Split complete")

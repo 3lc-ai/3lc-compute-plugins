@@ -36,14 +36,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Requires plugin SDK 0.7 (`3lc-compute-plugin-sdk>=0.7.0,<0.8.0`), so the plugins' workers get its
-  worker (a job's outcome survives a controller that disconnects or restarts mid-run) and its Browse
-  panel (`mode: "any"` picks a file or a folder). Every plugin's `min_service_version` is 1.2.0: a 1.1
+- Requires plugin SDK 0.8 (`3lc-compute-plugin-sdk>=0.8.0,<0.9.0`), so the plugins' workers get its
+  worker (a job's outcome survives a controller that disconnects or restarts mid-run), its Browse
+  panel (`mode: "any"` picks a file or a folder) and `ctx.output`, with which Split says what a split did. Every plugin's `min_service_version` is 1.2.0: a 1.1
   Compute Service implements an older SDK line and would refuse these workers, so it keeps offering the
   plugins' earlier catalog versions instead. The pages need no change: they use the flat `PLUGIN_API`
   members, `PluginJobs` and `TlcData`, which SDK 0.7's frame runtime keeps.
 - Requires Python 3.11 or newer, as the SDK always has (3.10 could never resolve it). The lock takes the
-  staged SDK 0.7.0 and the staged 3lc core it needs.
+  staged SDK 0.8.0 and the staged 3lc core it needs.
 #### Browse panel
 
 - **The Browse panel under a path field is the SDK's file chooser.** A Location line names the place being
@@ -174,6 +174,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`table_url`, `strategy`, `train_pct`, `val_pct`, `test_pct`, `seed`), and the page sends them as they
   are (`PLUGIN_API.state.values()`). The split decides the seed: a whole number as given, 0 included, else
   42. Split now needs Compute Service 1.3.0 (`min_service_version`).
+- **Split lists its jobs under the form.** As the Queue does: the splits under way, then the last five that
+  ended, each with its progress, its rows per split, Open (the project's tables) and Stop, and, once it has
+  ended, what it did (the rows it split, the strategy and the seed). The list includes splits started
+  elsewhere (another tab, someone else on the same Compute Service) and stays current, so a
+  split that ended while the page was closed is there when it opens. Split Table starts a split and is ready
+  for the next one; each is named after its table and ratio (`cats/initial · 70/20/10`). The result box and
+  the progress bar under the button are gone. Split now needs Hub 1.3.0 (`min_frontend_version`).
 - **Merge, Split and Export use the Hub's table field (`<tlc-table-field>`).** Browse…, or a
   double-click in an empty table field, opens Browse Tables, which opens at the table the field holds.
   These three now need Hub 1.2.0 (`min_frontend_version`); an older Hub shows them disabled with an

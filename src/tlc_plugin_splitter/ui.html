@@ -20,11 +20,10 @@
   font-size: 11px; font-weight: 700; color: var(--btn-primary-text); transition: width .2s ease;
   min-width: 24px;
 }
-/* One colour per split, shared by its bar segment, its slider dot and its result card. */
+/* One colour per split, shared by its bar segment and its slider dot. */
 .splitter-bar-train, .splitter-dot-train { background: var(--chart-1); }
 .splitter-bar-val, .splitter-dot-val     { background: var(--chart-2); }
 .splitter-bar-test, .splitter-dot-test   { background: var(--chart-7); }
-.splitter-dot-other                      { background: var(--accent); }
 
 .splitter-slider-row {
   display: flex; align-items: center; gap: 12px; margin-bottom: 10px;
@@ -46,34 +45,9 @@
 }
 .form-help.splitter-total-error { color: var(--error); }
 
-.splitter-result-card {
-  display: flex; align-items: center; gap: 12px; padding: 10px 14px;
-  border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--bg-card);
-  margin-bottom: 8px;
-}
-.splitter-result-card .dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
-.splitter-result-card .info { flex: 1; }
-.splitter-result-card .name { font-weight: 700; font-size: 13px; }
-.splitter-result-card .rows { font-size: 11px; color: var(--text-muted); }
-.splitter-result-card .link { font-size: 11px; }
-
-.splitter-status { font-size: 12px; color: var(--text-muted); }
 /* One line kept free for Split Table's reason, so the page does not move as it comes and goes. */
 .splitter-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
-.splitter-elapsed { font-size: 11px; color: var(--text-muted); text-align: right; }
 .splitter-about { font-size: 13px; color: var(--text-secondary); }
-
-/* Progress bar */
-.splitter-progress-wrap {
-  background: var(--bg, #f3f4f6); border-radius: var(--radius); height: 8px;
-  overflow: hidden; margin: 12px 0 6px;
-}
-.splitter-progress-fill {
-  height: 100%; border-radius: var(--radius); background: var(--accent);
-  animation: splitter-progress-pulse 1.5s ease-in-out infinite;
-  width: 60%;
-}
-@keyframes splitter-progress-pulse { 0%,100% { opacity:1 } 50% { opacity:.5 } }
 </style>
 
 <div class="plugin-page plugin-workbench">
@@ -81,8 +55,6 @@
   <h1>Split table</h1>
   <p>Divide a table into training, validation or test sets.</p>
 </header>
-
-  <div id="split-result"></div>
 
   <div class="card" id="split-form" style="margin-bottom:16px">
     <div class="card-header"><div class="card-title">Table &amp; splits</div></div>
@@ -164,17 +136,13 @@
       <div style="display:flex;gap:10px;align-items:center">
         <button type="button" class="btn btn-primary btn-lg" id="split-submit-btn"
                 aria-describedby="split-submit-why" disabled>✂ Split Table</button>
-        <span class="spinner" id="split-spinner" style="display:none"></span>
-        <span id="split-status" class="splitter-status" style="display:none">
-          Splitting… this may take a moment.</span>
       </div>
       <div id="split-submit-why" class="text-sm text-muted splitter-why"></div>
-      <div id="split-progress-area" style="display:none">
-        <div class="splitter-progress-wrap"><div class="splitter-progress-fill"></div></div>
-        <div id="split-elapsed" class="splitter-elapsed"></div>
-      </div>
     </div>
   </div>
+
+  <!-- Split's jobs: the ones under way and the last that ended, each with its progress, what it did, Open and Stop. -->
+  <tlc-job-list></tlc-job-list>
 
   <!-- How it works -->
   <details class="plugin-help"><summary>How splits are created</summary><p>Each split references the original rows without copying the data. Stratified sampling preserves the class distribution and requires a categorical label column. Split tables appear as children of the source in revision history.</p></details>
@@ -185,7 +153,6 @@
   'use strict';
 
   var API = window.PLUGIN_API;
-  var computeUrl = API.getConfig('compute_service_url');
   var totalRows = 0;
 
   // Pre-fill table URL from context
@@ -315,13 +282,13 @@
     _rowCountDebounce = setTimeout(fetchTableRowCount, 300);
   });
 
-  // ── What Split Table waits for (PBI 19074) ─────────────
-  var _splitting = false;
+  // ── What Split Table waits for ─────────────────────────
+  // While a start is on its way, so that one click starts one split.
+  var _starting = false;
 
   // Why Split Table cannot run yet, as what to do; '' when it can. The sliders keep the total at 100%,
   // so the last check is only a guard.
   function splitBlocker() {
-    if (_splitting) return 'Wait for the split to finish to enable Split Table.';
     if (!document.getElementById('split-table-url').value.trim()) return 'Choose a table to enable Split Table.';
     var total = parseInt(trainSlider.value) + parseInt(valSlider.value) + parseInt(testSlider.value);
     if (total !== 100) return 'Set Train, Validation and Test to 100% in all to enable Split Table.';
@@ -332,119 +299,52 @@
   function gate() {
     var btn = document.getElementById('split-submit-btn');
     var reason = splitBlocker();
-    btn.disabled = _splitting || !!reason;
+    btn.disabled = _starting || !!reason;
     btn.title = reason;
     document.getElementById('split-submit-why').textContent = reason;
   }
 
+  // The job's name on its card and in the Queue: the table and the ratio, so two splits side by side are told
+  // apart.
+  function splitTitle(tableUrl, picked) {
+    var name = picked
+      ? (picked.dataset_name ? picked.dataset_name + '/' : '') + picked.table_name
+      : tableUrl.replace(/\/+$/, '').split('/').pop();
+    var ratio = [trainSlider.value, valSlider.value].concat(parseInt(testSlider.value) ? [testSlider.value] : []);
+    return name + ' · ' + ratio.join('/');
+  }
+
   // ── Execute split ──────────────────────────────────────
+  // Starts the job and is ready for the next: the job list under the form shows the split from here on.
   function executeSplit() {
     if (splitBlocker()) { gate(); return; }
     var tableUrl = document.getElementById('split-table-url').value.trim();
-
-    var spinner = document.getElementById('split-spinner');
-    var status = document.getElementById('split-status');
-    var progressArea = document.getElementById('split-progress-area');
-
-    _splitting = true;
-    gate();
-    spinner.style.display = 'inline-block';
-    status.style.display = 'inline';
-    progressArea.style.display = '';
 
     // Attribute the job to the SPLIT table's project — the launch context is ''
     // for a bare sidebar launch, and an unattributed job appears in no project's
     // Queue & Progress panel. TlcData is the picker's own cache, so a picked
     // table always resolves; the SDK tracker's context default stays the fallback.
-    var _pickedTable = (typeof TlcData !== 'undefined')
+    var picked = (typeof TlcData !== 'undefined')
       ? TlcData.getTables().find(function(t) { return t.url === tableUrl; }) : null;
-    // The form's named fields are the run's body; the project is the table's, not a field.
+    // The form's named fields are the run's body; the project and the job's name are not fields.
     var body = Object.assign(API.state.values(), {
-      project_name: (_pickedTable && _pickedTable.project_name) || (API.context && API.context.projectName) || '',
+      project_name: (picked && picked.project_name) || (API.context && API.context.projectName) || '',
+      title: splitTitle(tableUrl, picked),
     });
 
-    var startTime = Date.now();
-    var elapsedTimer = setInterval(function() {
-      var el = document.getElementById('split-elapsed');
-      if (el) { el.textContent = 'Elapsed: ' + ((Date.now() - startTime) / 1000).toFixed(0) + 's'; }
-    }, 1000);
-
-    // The split produces several tables; the flat generic job schema can't carry
-    // that breakdown, so the backend emits a structured `split_result` event the
-    // UI renders. Subscribe before run() so the socket is connected when it fires.
-    var offResult = PluginJobs.on('/splitter', 'split_result', function(result) {
-      offResult();
-      clearInterval(elapsedTimer);
-      resetUI();
-      showResult(result);
-    });
-
-    PluginJobs.run('splitter', body, {
-      onUpdate: function(job) {
-        var p = job.progress || {};
-        if (p.label) { status.textContent = p.label; }
-      },
-      // A completed split renders through its split_result event above; a cancelled one sends none, and
-      // left Split Table disabled until the page was reloaded.
-      onDone: function(job) {
-        if (!job || job.status !== 'cancelled') return;
-        offResult();
-        clearInterval(elapsedTimer);
-        resetUI();
-        showResult({ success: false, message: 'Split cancelled.' });
-      },
-      onError: function(job) {
-        offResult();
-        clearInterval(elapsedTimer);
-        resetUI();
-        // Failure text rides `error`; older hosts put it on `subtitle`.
-        showResult({ success: false, message: (job && (job.error || job.subtitle)) || 'Split failed.' });
-      },
-    });
-  }
-
-  function resetUI() {
-    _splitting = false;
+    _starting = true;
     gate();
-    document.getElementById('split-spinner').style.display = 'none';
-    document.getElementById('split-status').style.display = 'none';
-    document.getElementById('split-progress-area').style.display = 'none';
+    PluginJobs.start('splitter', body).then(function(resp) {
+      // A refusal has no job: the service says why (`error`, or `detail` with its status).
+      if (!resp || !resp.job_id) refused(resp && (resp.error || resp.detail));
+    }, function() { refused(''); }).then(function() {
+      _starting = false;
+      gate();
+    });
   }
 
-  // ── Result display ─────────────────────────────────────
-  function showResult(data) {
-    var el = document.getElementById('split-result');
-    var extra = '';
-
-    // Show split result cards
-    if (data.success && data.splits && data.splits.length) {
-      extra += '<div style="margin-top:12px">';
-      for (var i = 0; i < data.splits.length; i++) {
-        var s = data.splits[i];
-        // The split's own colour, the one its bar segment and slider dot have.
-        var dot = ['train', 'val', 'test'].indexOf(s.name) >= 0 ? s.name : 'other';
-        extra += '<div class="splitter-result-card">';
-        extra += '<span class="dot splitter-dot-' + dot + '"></span>';
-        extra += '<div class="info"><div class="name">' + _esc(s.name) + '</div>';
-        extra += '<div class="rows">' + s.rows.toLocaleString() + ' rows</div></div>';
-        extra += '</div>';
-      }
-      extra += '</div>';
-    }
-
-    // No single deep-link target — a split produces several sibling tables (train/val/test),
-    // not one — so this points at the project root rather than a specific dataset/table.
-    if (data.success && data.project_name) {
-      extra += '<div style="margin-top:10px">';
-      extra += '<a href="/projects/' + encodeURIComponent(data.project_name) +
-               '#datasets" class="btn btn-secondary btn-sm">View in Project</a>';
-      extra += '</div>';
-    }
-
-    if (API.showResult) { API.showResult(el, data, { extra: extra }); return; }
-    // Frontends without the shared result box: the message, the splits and the link.
-    el.innerHTML = '<div class="alert ' + (data.success ? 'alert-success' : 'alert-error') + '"><div><strong>' +
-      _esc(data.message) + '</strong>' + extra + '</div></div>';
+  function refused(reason) {
+    API.showToast(reason || 'The split could not start. Try again in a moment.', 'error');
   }
 
   // ── Submit button ──────────────────────────────────────
@@ -452,14 +352,6 @@
   // Typing or a Browse pick (the table field fires both), and the sliders.
   document.getElementById('split-form').addEventListener('input', gate);
   document.getElementById('split-form').addEventListener('change', gate);
-
-  // ── Helpers ────────────────────────────────────────────
-  function _esc(s) {
-    if (!s) return '';
-    var d = document.createElement('div');
-    d.textContent = s;
-    return d.innerHTML;
-  }
 
   // ── Init ───────────────────────────────────────────────
   if (prefillUrl) {
