@@ -181,6 +181,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   split that ended while the page was closed is there when it opens. Split Table starts a split and is ready
   for the next one; each is named after its table and ratio (`cats/initial · 70/20/10`). The result box and
   the progress bar under the button are gone. Split now needs Hub 1.3.0 (`min_frontend_version`).
+- **Split Table waits while the chosen table no longer exists.** A table deleted while Split was hidden, or
+  before its form came back, is named gone under the field, and Split Table says to choose a table that
+  exists.
 - **Merge, Split and Export use the Hub's table field (`<tlc-table-field>`).** Browse…, or a
   double-click in an empty table field, opens Browse Tables, which opens at the table the field holds.
   These three now need Hub 1.2.0 (`min_frontend_version`); an older Hub shows them disabled with an

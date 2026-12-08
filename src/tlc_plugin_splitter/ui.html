@@ -289,7 +289,10 @@
   // Why Split Table cannot run yet, as what to do; '' when it can. The sliders keep the total at 100%,
   // so the last check is only a guard.
   function splitBlocker() {
-    if (!document.getElementById('split-table-url').value.trim()) return 'Choose a table to enable Split Table.';
+    var table = document.getElementById('split-table-url');
+    if (!table.value.trim()) return 'Choose a table to enable Split Table.';
+    // The table field says, under it, when its table no longer exists.
+    if (!table.checkValidity()) return 'Choose a table that exists to enable Split Table.';
     var total = parseInt(trainSlider.value) + parseInt(valSlider.value) + parseInt(testSlider.value);
     if (total !== 100) return 'Set Train, Validation and Test to 100% in all to enable Split Table.';
     return '';

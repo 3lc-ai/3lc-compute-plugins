@@ -162,7 +162,7 @@ const init = {'split-train-slider': '70', 'split-val-slider': '20', 'split-test-
 const els = {};
 function el(id) {
   return els[id] || (els[id] = {id, value: init[id] || '', textContent: '', title: '', disabled: false, style: {},
-    classList: {toggle() {}}, listeners: {},
+    classList: {toggle() {}}, listeners: {}, invalid: false, checkValidity() { return !this.invalid; },
     addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }});
 }
 function fire(id, type) { (el(id).listeners[type] || []).forEach(fn => fn({})); }
@@ -191,6 +191,12 @@ const button = el('split-submit-btn');
   el('split-table-url').value = 's3://b/projects/p/datasets/d/tables/initial/';
   fire('split-form', 'input');
   seen.ready = button.disabled;
+  // The table field says its table is gone (and fires change): the button waits for another.
+  el('split-table-url').invalid = true;
+  fire('split-form', 'change');
+  seen.gone = [button.disabled, el('split-submit-why').textContent];
+  el('split-table-url').invalid = false;
+  fire('split-form', 'input');
   // A click starts one job; the button waits for the answer, whatever the form does meanwhile.
   let release;
   answer = () => new Promise(resolve => { release = resolve; });
@@ -233,6 +239,7 @@ def test_split_table_starts_a_named_job_and_is_ready_for_the_next(tmp_path: Path
     seen = json.loads(done.stdout)
     assert seen["blocked"] == [True, "Choose a table to enable Split Table."]
     assert seen["ready"] is False
+    assert seen["gone"] == [True, "Choose a table that exists to enable Split Table."]
     assert seen["while"] is True, "one click, one split"
     url = "s3://b/projects/p/datasets/d/tables/initial/"
     body = {"table_url": url, "strategy": "random", "train_pct": 70, "val_pct": 20, "test_pct": 10, "seed": 42}
