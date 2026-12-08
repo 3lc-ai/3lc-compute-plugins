@@ -1,0 +1,148 @@
+{
+  "tools": [
+    {
+      "name": "split",
+      "title": "Split a table",
+      "description": "Split a 3LC table into train, validation and test tables, or make sample-weight revisions of it.\n\nModes: random shuffles the rows, then cuts them by the percentages; stratified does the same and keeps each class's share in every part (the table needs a categorical label column); grouped keeps all rows with the same group_column value in one part, and the percentages count groups. weighted_subset makes one revision with keep_count of the weighted rows kept and the others at weight 0; binary_sweep makes one revision per entry of counts, that many rows at weight 1 and the rest at 0, each holding the smaller ones. The new tables reference the source's rows without copying them. The job reports the tables it made as `splits`.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "table_url": {
+            "description": "The table to split",
+            "minLength": 1,
+            "type": "string"
+          },
+          "mode": {
+            "default": "random",
+            "description": "How to split: random, stratified, grouped, weighted_subset, binary_sweep",
+            "enum": [
+              "random",
+              "stratified",
+              "grouped",
+              "weighted_subset",
+              "binary_sweep"
+            ],
+            "type": "string"
+          },
+          "train_pct": {
+            "default": 70,
+            "description": "random, stratified, grouped: the train part's percentage",
+            "maximum": 98,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "val_pct": {
+            "default": 20,
+            "description": "random, stratified, grouped: the validation part's percentage",
+            "maximum": 98,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "test_pct": {
+            "default": 10,
+            "description": "random, stratified, grouped: the test part's percentage",
+            "maximum": 98,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seed": {
+            "default": 42,
+            "description": "The random seed: the same seed and table make the same split",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "group_column": {
+            "default": "",
+            "description": "grouped: the column whose value keeps rows together; empty: each row alone",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "keep_count": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "weighted_subset: how many weighted rows to keep"
+          },
+          "counts": {
+            "description": "binary_sweep: the rows at weight 1 in each revision",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "table_name": {
+            "default": "",
+            "description": "weighted_subset: the new table's name; binary_sweep: the start of each new table's name",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_url"
+        ],
+        "type": "object"
+      },
+      "operation": {
+        "kind": "job"
+      },
+      "jobOutputs": {
+        "splits": {
+          "$defs": {
+            "SplitTable": {
+              "description": "One table a split made.",
+              "properties": {
+                "name": {
+                  "description": "train, val or test; for a weight revision, the new table's name",
+                  "title": "Name",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "The new table's URL",
+                  "title": "Url",
+                  "type": "string"
+                },
+                "rows": {
+                  "description": "Its rows; for a weight revision, the rows at a weight above 0",
+                  "title": "Rows",
+                  "type": "integer"
+                },
+                "groups": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "grouped: the groups in it",
+                  "title": "Groups"
+                }
+              },
+              "required": [
+                "name",
+                "url",
+                "rows"
+              ],
+              "title": "SplitTable",
+              "type": "object"
+            }
+          },
+          "items": {
+            "$ref": "#/$defs/SplitTable"
+          },
+          "type": "array"
+        }
+      }
+    }
+  ]
+}

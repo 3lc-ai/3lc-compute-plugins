@@ -44,7 +44,7 @@ exporter = [
 merger = []             # no deps beyond the SDK floor; venv-isolated for consistency
 splitter = [
     "numpy",
-    # `ctx.output` (the summary a split reports); Split needs a Compute Service 1.3, which runs SDK 0.8.
+    # `RunRequest` and `ctx.request` (what a split runs with), `ctx.output` (the tables it reports): SDK 0.8.
     "3lc-compute-plugin-sdk>=0.8.0.dev0",
 ]
 table_statistics = [

@@ -170,19 +170,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (a reload, or the Hub ending it while it was hidden), its form comes back as you left it, unless it
   opens for another table; Reset in its heading starts it over. With a Hub or Compute Service that
   doesn't keep pages, Split opens fresh as before.
-- **Split sends its form as the run's parameters.** Each field's name is the parameter it sets
-  (`table_url`, `strategy`, `train_pct`, `val_pct`, `test_pct`, `seed`), and the page sends them as they
-  are (`PLUGIN_API.state.values()`). The split decides the seed: a whole number as given, 0 included, else
-  42. Split now needs Compute Service 1.3.0 (`min_service_version`).
+- **Split's page, its job and its MCP tool take one request.** The fields are those of `SplitRequest`
+  (`table_url`, `mode`, `train_pct`, `val_pct`, `test_pct`, `seed`, `group_column`, `keep_count`, `counts`,
+  `table_name`), and each field's name on the page is the parameter it sets; the page sends them as they are
+  (`PLUGIN_API.state.values()`). The worker checks them before the split runs: a refused field fails the job
+  with Split's sentence, and nothing is written. The `split` MCP tool (`mcp-tools.json`, written from the
+  model) takes the same arguments. As the fields change, the page asks Split what the split would make, the
+  rows each part gets (and its groups), or why it can't be made, which Split Table then says. An empty seed
+  is 42. Split now needs Compute Service 1.3.0 (`min_service_version`).
+- **Split has five modes in one field.** `random` shuffles the rows and cuts them by the percentages;
+  `stratified` keeps each class's share in every part (the table needs a categorical label column);
+  `grouped` keeps every row with one value of the group column in one part, and the percentages count
+  groups. `weighted_subset` makes one revision that keeps `keep_count` of the weighted rows and sets the
+  others to weight 0; `binary_sweep` makes one revision per count, that many rows at weight 1 and the rest
+  at 0, each inside the larger ones. The weight modes change sample weights only; a table without a weight
+  column gets one, every row at 1 before the edits. The parts take their share rounded down and the rows
+  left over go to the largest remainders: 105 rows at 70/20/10 are 74/21/10.
 - **Split lists its jobs under the form.** As the Queue does: the splits under way, then the last five that
   ended, each with its progress, its rows per split, Open (the project's tables) and Stop. Details on a
-  split's card shows its strategy and seed while it runs, and once it has ended what it did: the rows it
-  split, the strategy and the seed. The list includes splits started
+  split's card shows the request it runs with, and once it has ended what it made and found: the source
+  rows, and the label or group column it used. The list includes splits started
   elsewhere (another tab, someone else on the same Compute Service) and stays current, so a
   split that ended while the page was closed is there when it opens. Split Table starts a split and is ready
-  for the next one; each is named after its table and ratio (`cats/initial · 70/20/10`). The result box and
-  the progress bar under the button are gone. Split now needs Hub 1.3.0 (`min_frontend_version`), and plugin
-  SDK 0.8 in its environment (`ctx.output`, the `splitter` extra).
+  for the next one; each is named after its table and what it makes (`cats/initial · 70/20/10`,
+  `cats/initial · keep 500`). The result box and the progress bar under the button are gone. Split now needs
+  Hub 1.3.0 (`min_frontend_version`), and plugin SDK 0.8 in its environment (`RunRequest`, `ctx.request` and
+  `ctx.output`, the `splitter` extra).
 - **Split Table waits while the chosen table no longer exists.** A table deleted while Split was hidden, or
   before its form came back, is named gone under the field, and Split Table says to choose a table that
   exists.

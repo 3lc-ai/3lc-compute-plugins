@@ -41,8 +41,9 @@
   width: 40px; text-align: right; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; flex-shrink: 0;
 }
 .splitter-slider-row .row-count {
-  display: none;
+  width: 84px; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; flex-shrink: 0;
 }
+.splitter-bar-wrap { margin-right: 148px; }
 .form-help.splitter-total-error { color: var(--error); }
 
 /* One line kept free for Split Table's reason, so the page does not move as it comes and goes. */
@@ -53,7 +54,7 @@
 <div class="plugin-page plugin-workbench">
   <header class="plugin-page-heading">
   <h1>Split table</h1>
-  <p>Divide a table into training, validation or test sets.</p>
+  <p>Divide a table into training, validation or test sets, or make sample-weight revisions of it.</p>
 </header>
 
   <div class="card" id="split-form" style="margin-bottom:16px">
@@ -62,27 +63,54 @@
 
       <div class="plugin-form-columns">
       <div>
-      <!-- Table URL -->
       <div class="form-group">
         <label class="form-label required" for="split-table-url">Source Table</label>
         <tlc-table-field id="split-table-url" name="table_url" placeholder="Select a table to split…" required></tlc-table-field>
-        <div class="form-help">Select the table you want to split into train/val/test sets.</div>
+        <div class="form-help">Select the table you want to split.</div>
       </div>
 
-      <!-- Strategy -->
       <div class="form-group">
-        <label class="form-label required">Split Strategy</label>
-        <select id="split-strategy" name="strategy" class="form-control" style="max-width:280px">
-          <option value="random" selected>Random — shuffle all rows</option>
-          <option value="stratified">Stratified — preserve class distribution</option>
+        <label class="form-label required" for="split-mode">Split</label>
+        <select id="split-mode" name="mode" class="form-control" style="max-width:320px">
+          <option value="random" selected>Random: shuffle all rows</option>
+          <option value="stratified">Stratified: keep each class's share</option>
+          <option value="grouped">Grouped: keep each group in one part</option>
+          <option value="weighted_subset">Weighted subset: keep some rows</option>
+          <option value="binary_sweep">Weight sweep: one revision per count</option>
         </select>
-        <div class="form-help">Stratified sampling ensures each split has the same class ratio as the original.</div>
+        <div class="form-help" id="split-mode-help"></div>
       </div>
 
+      <div class="form-group" data-modes="grouped">
+        <label class="form-label" for="split-group-column">Group Column</label>
+        <input type="text" id="split-group-column" name="group_column" class="form-control" placeholder="e.g. video_id" style="max-width:280px">
+        <div class="form-help">Rows with the same value stay in one part. Empty: every row is its own group.</div>
       </div>
+
+      <div class="form-group" data-modes="weighted_subset">
+        <label class="form-label required" for="split-keep-count">Rows to Keep</label>
+        <input type="number" id="split-keep-count" name="keep_count" class="form-control" min="1" step="1"
+               style="max-width:160px">
+        <div class="form-help">How many of the weighted rows keep their weight; the others get weight 0.</div>
+      </div>
+
+      <div class="form-group" data-modes="binary_sweep">
+        <label class="form-label required" for="split-counts">Counts</label>
+        <input type="text" id="split-counts" name="counts" class="form-control" placeholder="e.g. 100, 500, 1000"
+               style="max-width:280px">
+        <div class="form-help">One revision per count, that many rows at weight 1 and the rest at 0; each holds the smaller ones.</div>
+      </div>
+
+      <div class="form-group" data-modes="weighted_subset binary_sweep">
+        <label class="form-label" for="split-table-name">Table Name</label>
+        <input type="text" id="split-table-name" name="table_name" class="form-control" style="max-width:280px"
+               placeholder="weighted_subset_N, binary_selection_N">
+        <div class="form-help">The new table's name; for a sweep, the start of each name. Empty: the name shown.</div>
+      </div>
+      </div>
+
       <div>
-      <!-- Visual split bar -->
-      <div class="form-group">
+      <div class="form-group" data-modes="random stratified grouped">
         <label class="form-label">Split Ratio</label>
         <div class="splitter-bar-wrap" id="split-bar">
           <div class="splitter-bar-seg splitter-bar-train" id="split-bar-train" style="width:70%">70%</div>
@@ -90,45 +118,40 @@
           <div class="splitter-bar-seg splitter-bar-test" id="split-bar-test" style="width:10%">10%</div>
         </div>
 
-        <!-- Train slider -->
         <div class="splitter-slider-row">
           <span class="dot splitter-dot-train"></span>
-          <label>Train</label>
+          <label for="split-train-slider">Train</label>
           <input type="range" id="split-train-slider" name="train_pct" min="1" max="98" value="70">
           <span class="pct-display" id="split-train-pct">70%</span>
           <span class="row-count" id="split-train-rows"></span>
         </div>
 
-        <!-- Val slider -->
         <div class="splitter-slider-row">
           <span class="dot splitter-dot-val"></span>
-          <label>Validation</label>
+          <label for="split-val-slider">Validation</label>
           <input type="range" id="split-val-slider" name="val_pct" min="1" max="98" value="20">
           <span class="pct-display" id="split-val-pct">20%</span>
           <span class="row-count" id="split-val-rows"></span>
         </div>
 
-        <!-- Test slider -->
         <div class="splitter-slider-row">
           <span class="dot splitter-dot-test"></span>
-          <label>Test</label>
+          <label for="split-test-slider">Test</label>
           <input type="range" id="split-test-slider" name="test_pct" min="0" max="98" value="10">
           <span class="pct-display" id="split-test-pct">10%</span>
           <span class="row-count" id="split-test-rows"></span>
         </div>
 
-        <div class="form-help" id="split-total-hint" style="margin-top:4px">
-          Total: 100% — drag sliders to adjust. Train + Val + Test must equal 100%.
-        </div>
+        <div class="form-help" id="split-total-hint" style="margin-top:4px">Train + Val + Test must equal 100%.</div>
       </div>
 
-      <!-- Seed -->
       <div class="form-group">
-        <label class="form-label">Random Seed</label>
+        <label class="form-label" for="split-seed">Random Seed</label>
         <input type="number" id="split-seed" name="seed" class="form-control" value="42"
                style="max-width:120px" min="0" step="1">
-        <div class="form-help">Fixed seed for reproducible splits. Change to get a different random ordering.</div>
+        <div class="form-help">The same seed and table make the same split. Change it for another ordering.</div>
       </div>
+      <div class="form-help" id="split-facts"></div>
 
       </div>
       </div><!-- /plugin-form-columns -->
@@ -144,8 +167,7 @@
   <!-- Split's jobs: the ones under way and the last that ended, each with its progress, what it did, Open and Stop. -->
   <tlc-job-list heading="Split table jobs"></tlc-job-list>
 
-  <!-- How it works -->
-  <details class="plugin-help"><summary>How splits are created</summary><p>Each split references the original rows without copying the data. Stratified sampling preserves the class distribution and requires a categorical label column. Split tables appear as children of the source in revision history.</p></details>
+  <details class="plugin-help"><summary>How splits are created</summary><p>Each new table references the original rows without copying the data, and appears as a child of the source in revision history. Stratified needs a categorical label column. Grouped keeps every row with one value of the group column in one part. The weight modes change sample weights only.</p></details>
 </div>
 
 <script>
@@ -153,152 +175,151 @@
   'use strict';
 
   var API = window.PLUGIN_API;
-  var totalRows = 0;
-
-  // Pre-fill table URL from context
-  var urlParams = new URLSearchParams(window.location.search);
-  var prefillUrl = '';
-  if (API.context.resourceUrls && API.context.resourceUrls.length) {
-    prefillUrl = API.context.resourceUrls[0];
-  } else {
-    prefillUrl = urlParams.get('url') || urlParams.get('table') || '';
-  }
-
-  // ── Slider sync logic ──────────────────────────────────
+  var computeUrl = API.getConfig('compute_service_url');
+  var form = document.getElementById('split-form');
+  var modeField = document.getElementById('split-mode');
   var trainSlider = document.getElementById('split-train-slider');
   var valSlider = document.getElementById('split-val-slider');
   var testSlider = document.getElementById('split-test-slider');
 
-  function syncSliders(changed) {
-    var train = parseInt(trainSlider.value);
-    var val = parseInt(valSlider.value);
-    var test = parseInt(testSlider.value);
+  var MODE_HELP = {
+    random: 'Shuffle the rows, then cut them into the parts.',
+    stratified: 'Each part gets the same class shares as the table. Needs a categorical label column.',
+    grouped: 'Rows with the same group value stay together; the percentages count groups.',
+    weighted_subset: 'One revision that keeps some rows weighted and sets the others to weight 0.',
+    binary_sweep: 'One revision per count, each a superset of the smaller ones.'
+  };
 
-    // Enforce total = 100% by adjusting the OTHER sliders
+  // Pre-fill the table from the launch context or the address.
+  var urlParams = new URLSearchParams(window.location.search);
+  var prefillUrl = (API.context.resourceUrls && API.context.resourceUrls[0]) || urlParams.get('url') || urlParams.get('table') || '';
+
+  // ── The fields of the chosen mode ─────────────────────
+  function showMode() {
+    var mode = modeField.value;
+    Array.prototype.forEach.call(form.querySelectorAll('[data-modes]'), function(el) {
+      el.style.display = el.getAttribute('data-modes').split(' ').indexOf(mode) >= 0 ? '' : 'none';
+    });
+    document.getElementById('split-mode-help').textContent = MODE_HELP[mode] || '';
+  }
+
+  // ── Sliders: the three always add up to 100% ──────────
+  function syncSliders(changed) {
+    var train = parseInt(trainSlider.value), val = parseInt(valSlider.value), test = parseInt(testSlider.value);
     if (changed === 'train') {
-      // Keep test, adjust val to fill remainder
       val = 100 - train - test;
       if (val < 1) { val = 1; test = 100 - train - val; }
       if (test < 0) { test = 0; val = 100 - train; }
     } else if (changed === 'val') {
-      // Keep test, adjust train to fill remainder
       train = 100 - val - test;
       if (train < 1) { train = 1; test = 100 - train - val; }
       if (test < 0) { test = 0; train = 100 - val; }
     } else if (changed === 'test') {
-      // Keep train, adjust val to fill remainder
       val = 100 - train - test;
       if (val < 1) { val = 1; train = 100 - val - test; }
       if (train < 1) { train = 1; val = 100 - train - test; }
     }
-
-    // Clamp
     train = Math.max(1, Math.min(98, train));
     val = Math.max(1, Math.min(98, val));
     test = Math.max(0, Math.min(98, test));
-
-    // Final correction for rounding
     var total = train + val + test;
-    if (total !== 100) {
-      if (changed !== 'val') val += (100 - total);
-      else train += (100 - total);
-    }
-
-    trainSlider.value = train;
-    valSlider.value = val;
-    testSlider.value = test;
-
-    updateDisplay(train, val, test);
+    if (total !== 100) { if (changed !== 'val') val += (100 - total); else train += (100 - total); }
+    trainSlider.value = train; valSlider.value = val; testSlider.value = test;
+    drawRatio();
   }
 
-  function updateDisplay(train, val, test) {
-    document.getElementById('split-train-pct').textContent = train + '%';
-    document.getElementById('split-val-pct').textContent = val + '%';
-    document.getElementById('split-test-pct').textContent = test + '%';
-
-    document.getElementById('split-bar-train').style.width = train + '%';
-    document.getElementById('split-bar-train').textContent = train >= 8 ? train + '%' : '';
-    document.getElementById('split-bar-val').style.width = val + '%';
-    document.getElementById('split-bar-val').textContent = val >= 8 ? val + '%' : '';
-    document.getElementById('split-bar-test').style.width = test + '%';
-    document.getElementById('split-bar-test').textContent = test >= 8 ? test + '%' : '';
-    document.getElementById('split-bar-test').style.display = test > 0 ? '' : 'none';
-
-    // Row counts
-    if (totalRows > 0) {
-      var nTrain = Math.max(1, Math.round(totalRows * train / 100));
-      var nTest = test > 0 ? Math.max(0, Math.round(totalRows * test / 100)) : 0;
-      var nVal = totalRows - nTrain - nTest;
-      document.getElementById('split-train-rows').textContent = nTrain.toLocaleString() + ' rows';
-      document.getElementById('split-val-rows').textContent = nVal.toLocaleString() + ' rows';
-      document.getElementById('split-test-rows').textContent = nTest > 0 ? nTest.toLocaleString() + ' rows' : '';
-    } else {
-      document.getElementById('split-train-rows').textContent = '';
-      document.getElementById('split-val-rows').textContent = '';
-      document.getElementById('split-test-rows').textContent = '';
-    }
-
-    var totalPct = train + val + test;
-    var hint = document.getElementById('split-total-hint');
-    if (totalPct === 100) {
-      hint.textContent = 'Total: 100% ✓';
-    } else {
-      hint.textContent = 'Total: ' + totalPct + '% — must equal 100%!';
-    }
-    hint.classList.toggle('splitter-total-error', totalPct !== 100);
+  function drawRatio() {
+    var pct = { train: parseInt(trainSlider.value), val: parseInt(valSlider.value), test: parseInt(testSlider.value) };
+    ['train', 'val', 'test'].forEach(function(name) {
+      document.getElementById('split-' + name + '-pct').textContent = pct[name] + '%';
+      var seg = document.getElementById('split-bar-' + name);
+      seg.style.width = pct[name] + '%';
+      seg.textContent = pct[name] >= 8 ? pct[name] + '%' : '';
+    });
+    document.getElementById('split-bar-test').style.display = pct.test > 0 ? '' : 'none';
   }
 
   trainSlider.addEventListener('input', function() { syncSliders('train'); });
   valSlider.addEventListener('input', function() { syncSliders('val'); });
   testSlider.addEventListener('input', function() { syncSliders('test'); });
+  modeField.addEventListener('change', showMode);
 
-  // ── Try to fetch row count from table URL ──────────────
-  function fetchTableRowCount() {
-    var url = document.getElementById('split-table-url').value.trim();
-    if (!url) { totalRows = 0; updateDisplay(parseInt(trainSlider.value), parseInt(valSlider.value), parseInt(testSlider.value)); return; }
+  // ── What a split would make: Split's own check, as the job will run it ──
+  // The last answer: {ok, facts} or {ok: false, problems}; null while none has come for the fields as they are.
+  var checked = null, checkSeq = 0, checkTimer = null;
 
-    // Try Object Service to get row count
-    var objUrl = API.getConfig('object_service_url');
-    if (objUrl) {
-      var encoded = encodeURIComponent(url).replace(/%/g, '%25');
-      API.authFetch(objUrl + '/table/' + encoded)
-        .then(function(r) { return r.json(); })
-        .then(function(data) {
-          if (data && data.row_count) {
-            totalRows = data.row_count;
-          }
-          updateDisplay(parseInt(trainSlider.value), parseInt(valSlider.value), parseInt(testSlider.value));
-        })
-        .catch(function() {
-          totalRows = 0;
-          updateDisplay(parseInt(trainSlider.value), parseInt(valSlider.value), parseInt(testSlider.value));
-        });
+  function plural(n, word) { return n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's'); }
+
+  function drawFacts() {
+    var facts = (checked && checked.ok && checked.facts) || {};
+    var parts = facts.parts || {};
+    var groups = facts.groups || {};
+    ['train', 'val', 'test'].forEach(function(name) {
+      var n = parts[name];
+      document.getElementById('split-' + name + '-rows').textContent = n == null ? ''
+        : plural(n, 'row') + (groups[name] != null ? ', ' + plural(groups[name], 'group') : '');
+    });
+    var line = '';
+    if (facts.rows != null) {
+      line = 'The table has ' + plural(facts.rows, 'row') + '.';
+      if (facts['label column']) line += ' Stratified by ' + facts['label column'] + '.';
+      if (facts['weighted rows'] != null) {
+        line += ' ' + plural(facts['weighted rows'], 'row') + ' weighted.';
+        var made = Object.keys(parts).map(function(name) { return name + ': ' + plural(parts[name], 'row'); });
+        if (made.length && ['weighted_subset', 'binary_sweep'].indexOf(modeField.value) >= 0) line += ' Makes ' + made.join(', ') + '.';
+      }
     }
+    document.getElementById('split-facts').textContent = line;
   }
 
-  var _rowCountDebounce = null;
-  document.getElementById('split-table-url').addEventListener('change', function() {
-    clearTimeout(_rowCountDebounce);
-    _rowCountDebounce = setTimeout(fetchTableRowCount, 300);
-  });
+  // The check's problems as sentences, the fields named as the page names them.
+  var LABELS = { table_url: 'Source table', group_column: 'Group column', keep_count: 'Rows to keep', counts: 'Counts',
+    table_name: 'Table name', train_pct: 'Train', val_pct: 'Validation', test_pct: 'Test', seed: 'Seed', mode: 'Split' };
+  function problemText(problems) {
+    return (problems || []).map(function(p) {
+      return (p.field && LABELS[p.field] ? LABELS[p.field] + ': ' : '') + p.message;
+    }).join(' ');
+  }
+
+  function runCheck() {
+    var seq = ++checkSeq;
+    checked = null;
+    var values = API.state.values();
+    if (!values.table_url || !computeUrl) { drawFacts(); gate(); return; }
+    API.authFetch(computeUrl + '/api/plugins/splitter/check', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values)
+    }).then(function(r) { return r.ok ? r.json() : null; }).then(function(answer) {
+      if (seq !== checkSeq) return;
+      checked = answer && typeof answer.ok === 'boolean' ? answer : null;
+      drawFacts();
+      gate();
+    }, function() {
+      if (seq !== checkSeq) return;
+      checked = null;
+      drawFacts();
+      gate();
+    });
+  }
+
+  function checkSoon() {
+    clearTimeout(checkTimer);
+    checked = null;
+    drawFacts();
+    checkTimer = setTimeout(runCheck, 300);
+  }
 
   // ── What Split Table waits for ─────────────────────────
-  // While a start is on its way, so that one click starts one split.
   var _starting = false;
 
-  // Why Split Table cannot run yet, as what to do; '' when it can. The sliders keep the total at 100%,
-  // so the last check is only a guard.
+  // Why Split Table cannot run yet, as what to do; '' when it can.
   function splitBlocker() {
     var table = document.getElementById('split-table-url');
     if (!table.value.trim()) return 'Choose a table to enable Split Table.';
-    // The table field says, under it, when its table no longer exists.
     if (!table.checkValidity()) return 'Choose a table that exists to enable Split Table.';
-    var total = parseInt(trainSlider.value) + parseInt(valSlider.value) + parseInt(testSlider.value);
-    if (total !== 100) return 'Set Train, Validation and Test to 100% in all to enable Split Table.';
+    if (checked && !checked.ok) return problemText(checked.problems);
     return '';
   }
 
-  // Split Table, disabled while it cannot run, with the reason in its tooltip and on the line under it.
   function gate() {
     var btn = document.getElementById('split-submit-btn');
     var reason = splitBlocker();
@@ -307,37 +328,13 @@
     document.getElementById('split-submit-why').textContent = reason;
   }
 
-  // The job's name on its card and in the Queue: the table and the ratio, so two splits side by side are told
-  // apart.
-  function splitTitle(tableUrl, picked) {
-    var name = picked
-      ? (picked.dataset_name ? picked.dataset_name + '/' : '') + picked.table_name
-      : tableUrl.replace(/\/+$/, '').split('/').pop();
-    var ratio = [trainSlider.value, valSlider.value].concat(parseInt(testSlider.value) ? [testSlider.value] : []);
-    return name + ' · ' + ratio.join('/');
-  }
-
-  // ── Execute split ──────────────────────────────────────
-  // Starts the job and is ready for the next: the job list under the form shows the split from here on.
+  // ── Start the split ────────────────────────────────────
+  // The page's named fields are the run's body, as the job and the MCP tool take them; the job names itself.
   function executeSplit() {
     if (splitBlocker()) { gate(); return; }
-    var tableUrl = document.getElementById('split-table-url').value.trim();
-
-    // Attribute the job to the SPLIT table's project — the launch context is ''
-    // for a bare sidebar launch, and an unattributed job appears in no project's
-    // Queue & Progress panel. TlcData is the picker's own cache, so a picked
-    // table always resolves; the SDK tracker's context default stays the fallback.
-    var picked = (typeof TlcData !== 'undefined')
-      ? TlcData.getTables().find(function(t) { return t.url === tableUrl; }) : null;
-    // The form's named fields are the run's body; the project and the job's name are not fields.
-    var body = Object.assign(API.state.values(), {
-      project_name: (picked && picked.project_name) || (API.context && API.context.projectName) || '',
-      title: splitTitle(tableUrl, picked),
-    });
-
     _starting = true;
     gate();
-    PluginJobs.start('splitter', body).then(function(resp) {
+    PluginJobs.start('splitter', API.state.values()).then(function(resp) {
       // A refusal has no job: the service says why (`error`, or `detail` with its status).
       if (!resp || !resp.job_id) refused(resp && (resp.error || resp.detail));
     }, function() { refused(''); }).then(function() {
@@ -350,18 +347,15 @@
     API.showToast(reason || 'The split could not start. Try again in a moment.', 'error');
   }
 
-  // ── Submit button ──────────────────────────────────────
   document.getElementById('split-submit-btn').addEventListener('click', executeSplit);
-  // Typing or a Browse pick (the table field fires both), and the sliders.
-  document.getElementById('split-form').addEventListener('input', gate);
-  document.getElementById('split-form').addEventListener('change', gate);
+  // Typing, a Browse pick (the table field fires both), the sliders and the mode.
+  form.addEventListener('input', function() { gate(); checkSoon(); });
+  form.addEventListener('change', function() { gate(); checkSoon(); });
 
   // ── Init ───────────────────────────────────────────────
-  if (prefillUrl) {
-    document.getElementById('split-table-url').value = prefillUrl;
-    fetchTableRowCount();
-  }
+  if (prefillUrl) document.getElementById('split-table-url').value = prefillUrl;
+  showMode();
   syncSliders('train');
-  gate();
+  runCheck();
 })();
 </script>
