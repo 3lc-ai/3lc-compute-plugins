@@ -175,8 +175,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are (`PLUGIN_API.state.values()`). The split decides the seed: a whole number as given, 0 included, else
   42. Split now needs Compute Service 1.3.0 (`min_service_version`).
 - **Split lists its jobs under the form.** As the Queue does: the splits under way, then the last five that
-  ended, each with its progress, its rows per split, Open (the project's tables) and Stop, and, once it has
-  ended, what it did (the rows it split, the strategy and the seed). The list includes splits started
+  ended, each with its progress, its rows per split, Open (the project's tables) and Stop. Details on a
+  split's card shows its strategy and seed while it runs, and once it has ended what it did: the rows it
+  split, the strategy and the seed. The list includes splits started
   elsewhere (another tab, someone else on the same Compute Service) and stays current, so a
   split that ended while the page was closed is there when it opens. Split Table starts a split and is ready
   for the next one; each is named after its table and ratio (`cats/initial · 70/20/10`). The result box and
