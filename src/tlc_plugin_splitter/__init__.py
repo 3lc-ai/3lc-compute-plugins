@@ -25,11 +25,11 @@ def _execute_split(form_data: dict[str, Any]) -> dict[str, Any]:
     from tlc_plugin_sdk.shared.url_utils import normalize_url
 
     table_url = form_data["table_url"].strip()
-    strategy = form_data.get("strategy", "random").strip()
+    settings = _settings(form_data)
+    strategy, seed = settings["strategy"], settings["seed"]
     train_pct = int(form_data.get("train_pct", 70))
     val_pct = int(form_data.get("val_pct", 20))
     test_pct = int(form_data.get("test_pct", 0) or 0)
-    seed = _seed(form_data.get("seed"))
 
     # Validate percentages
     total_pct = train_pct + val_pct + test_pct
@@ -96,25 +96,23 @@ def _execute_split(form_data: dict[str, Any]) -> dict[str, Any]:
         "success": True,
         "message": f"Split {n} rows into {', '.join(summary_parts)}.",
         "splits": results,
-        # Echoes the request's project_name (already the authoritative value used for
-        # job attribution above) so the UI can link back to the project — a split
-        # produces multiple sibling tables, so there's no single dataset/table to
-        # deep-link to the way a single-table result would.
-        "project_name": form_data.get("project_name", "").strip(),
-        "details": {
-            "source_rows": n,
-            "strategy": strategy,
-            "seed": seed,
-            **{r["name"]: r["rows"] for r in results},
-        },
+        # What the split was made with; each split's rows are its metrics.
+        "details": {"source rows": n, **settings},
     }
 
 
+def _settings(form_data: dict[str, Any]) -> dict[str, Any]:
+    """What a split runs with, named as its summary's details name it: the strategy and the seed."""
+    return {"strategy": form_data.get("strategy", "random").strip(), "seed": _seed(form_data.get("seed"))}
+
+
 def _seed(value: Any) -> int:
-    """The split's random seed: ``value`` as an integer, 0 included; 42 when it is missing or blank."""
-    if value is None or (isinstance(value, str) and not value.strip()):
+    """The split's random seed: ``value`` as a whole number, 0 included; 42 when it is missing, blank or not whole."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
         return 42
-    return int(value)
+    return int(number) if number.is_integer() else 42
 
 
 def _find_label_column(table: Any) -> str | None:
@@ -161,9 +159,8 @@ class SplitterPlugin(ComputePlugin):
     def get_ui_fragment(self) -> str:
         """Return the self-contained split wizard HTML+JS+CSS fragment."""
         if self._ui_cache is None:
-            # window.PluginJobs (the generic job-channel client the UI drives the split
-            # job with, and receives split_result through) is injected by the SDK's /ui
-            # handler — nothing to prepend here.
+            # window.PluginJobs (the generic job-channel client the UI starts the split
+            # job with) is injected by the SDK's /ui handler — nothing to prepend here.
             ui_path = Path(__file__).resolve().parent / "ui.html"
             self._ui_cache = ui_path.read_text(encoding="utf-8")
         return self._ui_cache
@@ -175,12 +172,13 @@ class SplitterPlugin(ComputePlugin):
     def run_job(self, ctx: JobContext) -> None:
         """Run a train/val/test split as a host job.
 
-        Validates the request (moved here from the old ``/execute`` route), runs
-        the split, reports per-split row counts as generic metrics, and emits the
-        structured ``split_result`` event the plugin UI renders (the flat generic
-        schema can't carry the per-split breakdown). Validation and execution
-        failures are raised so the job is marked failed and the message reaches
-        the UI via the generic channel.
+        Validates the request, runs the split, and reports it on the job's card: what it
+        runs with as the ``summary`` output's details as soon as the request is valid (the
+        card's Details shows them while it runs), each split's rows as a metric, the first
+        split's table as the result Open goes to (the splits are siblings in one project),
+        and at the end the ``summary`` saying what was made and how. Validation and
+        execution failures are raised so the job is marked failed with the message on its
+        card.
 
         Args:
             ctx: Host-provided job context. ``ctx.params`` carries ``table_url``,
@@ -206,12 +204,16 @@ class SplitterPlugin(ComputePlugin):
             msg = "Train and Val must each be at least 1%."
             raise ValueError(msg)
 
+        # What it runs with is known before the work: the card's Details shows it while the split runs, and the
+        # summary at the end replaces it, adding the source rows and the message.
+        ctx.output("summary", {"details": _settings(data)})
         ctx.progress(percent=10, label="Splitting table")
         result = _execute_split(data)
         if not result.get("success"):
             raise RuntimeError(result.get("message") or "Split failed")
 
-        for split in result.get("splits", []):
+        for split in result["splits"]:
             ctx.metric(split["name"], split["rows"])
-        ctx.progress(percent=100, label=result.get("message", "Split complete"))
-        ctx.emit("split_result", result)
+        ctx.result(result["splits"][0]["url"])
+        ctx.output("summary", {"message": result["message"], "details": result["details"]})
+        ctx.progress(percent=100, label="Split complete")

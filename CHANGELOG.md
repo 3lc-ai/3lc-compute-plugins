@@ -164,6 +164,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Other changes
 
+- **Split stays as it was while you are elsewhere in the Hub.** Split asks to be kept (`[ui] capabilities
+  = ["keep"]`): a Hub that keeps pages hides it instead of closing it, and going back shows the chosen
+  table, the ratios and a running split's progress as they were. When the page loads again all the same
+  (a reload, or the Hub ending it while it was hidden), its form comes back as you left it, unless it
+  opens for another table; Reset in its heading starts it over. With a Hub or Compute Service that
+  doesn't keep pages, Split opens fresh as before.
+- **Split sends its form as the run's parameters.** Each field's name is the parameter it sets
+  (`table_url`, `strategy`, `train_pct`, `val_pct`, `test_pct`, `seed`), and the page sends them as they
+  are (`PLUGIN_API.state.values()`). The split decides the seed: a whole number as given, 0 included, else
+  42. Split now needs Compute Service 1.3.0 (`min_service_version`).
+- **Split lists its jobs under the form.** As the Queue does: the splits under way, then the last five that
+  ended, each with its progress, its rows per split, Open (the project's tables) and Stop. Details on a
+  split's card shows its strategy and seed while it runs, and once it has ended what it did: the rows it
+  split, the strategy and the seed. The list includes splits started
+  elsewhere (another tab, someone else on the same Compute Service) and stays current, so a
+  split that ended while the page was closed is there when it opens. Split Table starts a split and is ready
+  for the next one; each is named after its table and ratio (`cats/initial · 70/20/10`). The result box and
+  the progress bar under the button are gone. Split now needs Hub 1.3.0 (`min_frontend_version`), and plugin
+  SDK 0.8 in its environment (`ctx.output`, the `splitter` extra).
+- **Split Table waits while the chosen table no longer exists.** A table deleted while Split was hidden, or
+  before its form came back, is named gone under the field, and Split Table says to choose a table that
+  exists.
 - **Merge, Split and Export use the Hub's table field (`<tlc-table-field>`).** Browse…, or a
   double-click in an empty table field, opens Browse Tables, which opens at the table the field holds.
   These three now need Hub 1.2.0 (`min_frontend_version`); an older Hub shows them disabled with an
