@@ -83,8 +83,7 @@ def plan_parts(table: Any, request: SplitRequest) -> Plan:
         if column is None:
             msg = "The table has no categorical label column to stratify by: choose random"
             raise _problem(msg, "mode")
-        labels = table.get_column_as_pyarrow_array(column, combine_chunks=True).to_numpy(zero_copy_only=False)
-        order = _stratified_order(order, labels, rng)
+        order = _stratified_order(order, _classes(table.get_column_as_pyarrow_array(column, combine_chunks=True)), rng)
         plan.found["label column"] = column
     else:
         rng.shuffle(order)
@@ -127,6 +126,13 @@ def _plan_groups(table: Any, request: SplitRequest, plan: Plan) -> Plan:
     if column:
         plan.found["group column"] = column
     return plan
+
+
+def _classes(labels: Any) -> Any:
+    """Each row's class as a number; the rows without a label are a class of their own, so every row is split."""
+    import pyarrow.compute as pc
+
+    return pc.dictionary_encode(labels).indices.fill_null(-1).to_numpy(zero_copy_only=False)
 
 
 def _stratified_order(indices: npt.NDArray[np.int64], labels: Any, rng: np.random.Generator) -> Any:
@@ -207,12 +213,16 @@ def plan_weights(table: Any, request: SplitRequest) -> WeightPlan:
     rows weight 1, so every smaller revision is inside the larger ones.
 
     Raises:
-        RequestProblems: When the table has fewer rows than a count asks for.
+        RequestProblems: When the table has fewer rows than a count asks for, or a weight column that isn't its
+            sample weights (a new one would take its name).
 
     """
     import numpy as np
 
     column, weights = sample_weights(table)
+    if column is None and "weight" in table.rows_schema.values:
+        msg = "The table's weight column is not declared as sample weights"
+        raise _problem(msg, "table_url")
     positive = np.flatnonzero(weights > 0)
     plan = WeightPlan(rows=len(weights), weighted=len(positive), column=column)
     rng = np.random.default_rng(request.seed)

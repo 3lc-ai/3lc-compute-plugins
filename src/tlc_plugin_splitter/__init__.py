@@ -62,16 +62,12 @@ def _reweigh(ctx: JobContext, table: Any, request: SplitRequest, plan: WeightPla
     import numpy as np
     import tlc
     from tlc._core.objects.tables.from_table.edited_table import EditedTable
-    from tlc_plugin_sdk.request import RequestProblems
 
     from tlc_plugin_splitter.split import sample_weights
 
     column, weights = sample_weights(table)
     override = None
     if column is None:
-        if "weight" in table.rows_schema.values:
-            msg = "The table's weight column is not declared as sample weights"
-            raise RequestProblems.one(msg, "table_url")
         column = "weight"
         override = {"values": {column: tlc.schemas.SampleWeightSchema(default_value=1.0)}}
     made = []

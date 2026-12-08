@@ -180,7 +180,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   part gets (and its groups), or why it can't be made, which Split Table then says. An empty seed is 42.
   Split now needs Compute Service 1.3.0 (`min_service_version`).
 - **Split has five modes in one field.** `random` shuffles the rows and cuts them by the percentages;
-  `stratified` keeps each class's share in every part (the table needs a categorical label column);
+  `stratified` keeps each class's share in every part (the table needs a categorical label column; rows
+  without a label are a class of their own);
   `grouped` keeps every row with one value of the group column in one part, and the percentages count
   groups. `weighted_subset` makes one revision that keeps `keep_count` of the weighted rows and sets the
   others to weight 0; `binary_sweep` makes one revision per count, that many rows at weight 1 and the rest

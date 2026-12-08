@@ -172,6 +172,22 @@ def test_stratified_keeps_each_classs_share(monkeypatch: pytest.MonkeyPatch) -> 
     assert plan.found == {"label column": "label"}
 
 
+@pytest.mark.parametrize("labels", [[0, 1] * 4 + [None] * 2, ["cat", "dog"] * 4 + [None] * 2])
+def test_stratified_splits_the_rows_without_a_label_too(monkeypatch: pytest.MonkeyPatch, labels: list[Any]) -> None:
+    monkeypatch.setattr(split, "find_label_column", lambda table: "label")
+    plan = splitter._plan(
+        _Table(10, {"label": labels}), _request(mode="stratified", train_pct=50, val_pct=50, test_pct=0)
+    )
+    assert sorted(i for rows in plan.parts.values() for i in rows) == list(range(10)), "every row in one part"
+    assert [sum(labels[i] is None for i in plan.parts[name]) for name in ("train", "val")] == [1, 1]
+
+
+def test_a_weight_column_that_isnt_the_sample_weights_is_refused_before_anything_runs() -> None:
+    table = _Table(4, {"weight": [1.0, 2.0, 3.0, 4.0]})
+    problem = _problem(table, mode="weighted_subset", keep_count=1)
+    assert problem == {"field": "table_url", "message": "The table's weight column is not declared as sample weights"}
+
+
 def test_grouped_keeps_each_group_in_one_part() -> None:
     video = [i // 3 for i in range(30)]
     plan = splitter._plan(_Table(30, {"video": video}), _request(mode="grouped", group_column="video"))
