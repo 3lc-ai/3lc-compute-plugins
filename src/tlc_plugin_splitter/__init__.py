@@ -111,10 +111,12 @@ def _execute_split(form_data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _seed(value: Any) -> int:
-    """The split's random seed: ``value`` as an integer, 0 included; 42 when it is missing or blank."""
-    if value is None or (isinstance(value, str) and not value.strip()):
+    """The split's random seed: ``value`` as a whole number, 0 included; 42 when it is missing, blank or not whole."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
         return 42
-    return int(value)
+    return int(number) if number.is_integer() else 42
 
 
 def _find_label_column(table: Any) -> str | None:

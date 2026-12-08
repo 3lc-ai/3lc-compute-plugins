@@ -93,14 +93,14 @@
       <!-- Table URL -->
       <div class="form-group">
         <label class="form-label required" for="split-table-url">Source Table</label>
-        <tlc-table-field id="split-table-url" placeholder="Select a table to split…" required></tlc-table-field>
+        <tlc-table-field id="split-table-url" name="table_url" placeholder="Select a table to split…" required></tlc-table-field>
         <div class="form-help">Select the table you want to split into train/val/test sets.</div>
       </div>
 
       <!-- Strategy -->
       <div class="form-group">
         <label class="form-label required">Split Strategy</label>
-        <select id="split-strategy" class="form-control" style="max-width:280px">
+        <select id="split-strategy" name="strategy" class="form-control" style="max-width:280px">
           <option value="random" selected>Random — shuffle all rows</option>
           <option value="stratified">Stratified — preserve class distribution</option>
         </select>
@@ -122,7 +122,7 @@
         <div class="splitter-slider-row">
           <span class="dot splitter-dot-train"></span>
           <label>Train</label>
-          <input type="range" id="split-train-slider" min="1" max="98" value="70">
+          <input type="range" id="split-train-slider" name="train_pct" min="1" max="98" value="70">
           <span class="pct-display" id="split-train-pct">70%</span>
           <span class="row-count" id="split-train-rows"></span>
         </div>
@@ -131,7 +131,7 @@
         <div class="splitter-slider-row">
           <span class="dot splitter-dot-val"></span>
           <label>Validation</label>
-          <input type="range" id="split-val-slider" min="1" max="98" value="20">
+          <input type="range" id="split-val-slider" name="val_pct" min="1" max="98" value="20">
           <span class="pct-display" id="split-val-pct">20%</span>
           <span class="row-count" id="split-val-rows"></span>
         </div>
@@ -140,7 +140,7 @@
         <div class="splitter-slider-row">
           <span class="dot splitter-dot-test"></span>
           <label>Test</label>
-          <input type="range" id="split-test-slider" min="0" max="98" value="10">
+          <input type="range" id="split-test-slider" name="test_pct" min="0" max="98" value="10">
           <span class="pct-display" id="split-test-pct">10%</span>
           <span class="row-count" id="split-test-rows"></span>
         </div>
@@ -153,7 +153,7 @@
       <!-- Seed -->
       <div class="form-group">
         <label class="form-label">Random Seed</label>
-        <input type="number" id="split-seed" class="form-control" value="42"
+        <input type="number" id="split-seed" name="seed" class="form-control" value="42"
                style="max-width:120px" min="0" step="1">
         <div class="form-help">Fixed seed for reproducible splits. Change to get a different random ordering.</div>
       </div>
@@ -341,11 +341,6 @@
   function executeSplit() {
     if (splitBlocker()) { gate(); return; }
     var tableUrl = document.getElementById('split-table-url').value.trim();
-    var train = parseInt(trainSlider.value);
-    var val = parseInt(valSlider.value);
-    var test = parseInt(testSlider.value);
-    // 42 only for a blank or non-integer seed: 0 is a seed like any other. Not parseInt, which makes 1.5 into 1.
-    var seed = document.getElementById('split-seed').valueAsNumber;
 
     var spinner = document.getElementById('split-spinner');
     var status = document.getElementById('split-status');
@@ -363,15 +358,10 @@
     // table always resolves; the SDK tracker's context default stays the fallback.
     var _pickedTable = (typeof TlcData !== 'undefined')
       ? TlcData.getTables().find(function(t) { return t.url === tableUrl; }) : null;
-    var body = {
-      table_url: tableUrl,
+    // The form's named fields are the run's body; the project is the table's, not a field.
+    var body = Object.assign(API.state.values(), {
       project_name: (_pickedTable && _pickedTable.project_name) || (API.context && API.context.projectName) || '',
-      strategy: document.getElementById('split-strategy').value,
-      train_pct: train,
-      val_pct: val,
-      test_pct: test,
-      seed: Number.isInteger(seed) ? seed : 42,
-    };
+    });
 
     var startTime = Date.now();
     var elapsedTimer = setInterval(function() {
