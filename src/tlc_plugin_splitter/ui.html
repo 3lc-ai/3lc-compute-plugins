@@ -72,7 +72,7 @@
       <div class="form-group">
         <label class="form-label required" for="split-mode">Split</label>
         <select id="split-mode" name="mode" class="form-control" style="max-width:320px">
-          <option value="random" selected>Random: shuffle all rows</option>
+          <option value="random">Random: shuffle all rows</option>
           <option value="stratified">Stratified: keep each class's share</option>
           <option value="grouped">Grouped: keep each group in one part</option>
           <option value="weighted_subset">Weighted subset: keep some rows</option>
@@ -89,7 +89,7 @@
 
       <div class="form-group" data-modes="weighted_subset">
         <label class="form-label required" for="split-keep-count">Rows to Keep</label>
-        <input type="number" id="split-keep-count" name="keep_count" class="form-control" min="1" step="1"
+        <input type="number" id="split-keep-count" name="keep_count" class="form-control" step="1"
                style="max-width:160px">
         <div class="form-help">How many of the weighted rows keep their weight; the others get weight 0.</div>
       </div>
@@ -113,32 +113,32 @@
       <div class="form-group" data-modes="random stratified grouped">
         <label class="form-label">Split Ratio</label>
         <div class="splitter-bar-wrap" id="split-bar">
-          <div class="splitter-bar-seg splitter-bar-train" id="split-bar-train" style="width:70%">70%</div>
-          <div class="splitter-bar-seg splitter-bar-val" id="split-bar-val" style="width:20%">20%</div>
-          <div class="splitter-bar-seg splitter-bar-test" id="split-bar-test" style="width:10%">10%</div>
+          <div class="splitter-bar-seg splitter-bar-train" id="split-bar-train"></div>
+          <div class="splitter-bar-seg splitter-bar-val" id="split-bar-val"></div>
+          <div class="splitter-bar-seg splitter-bar-test" id="split-bar-test"></div>
         </div>
 
         <div class="splitter-slider-row">
           <span class="dot splitter-dot-train"></span>
           <label for="split-train-slider">Train</label>
-          <input type="range" id="split-train-slider" name="train_pct" min="1" max="98" value="70">
-          <span class="pct-display" id="split-train-pct">70%</span>
+          <input type="range" id="split-train-slider" name="train_pct">
+          <span class="pct-display" id="split-train-pct"></span>
           <span class="row-count" id="split-train-rows"></span>
         </div>
 
         <div class="splitter-slider-row">
           <span class="dot splitter-dot-val"></span>
           <label for="split-val-slider">Validation</label>
-          <input type="range" id="split-val-slider" name="val_pct" min="1" max="98" value="20">
-          <span class="pct-display" id="split-val-pct">20%</span>
+          <input type="range" id="split-val-slider" name="val_pct">
+          <span class="pct-display" id="split-val-pct"></span>
           <span class="row-count" id="split-val-rows"></span>
         </div>
 
         <div class="splitter-slider-row">
           <span class="dot splitter-dot-test"></span>
           <label for="split-test-slider">Test</label>
-          <input type="range" id="split-test-slider" name="test_pct" min="0" max="98" value="10">
-          <span class="pct-display" id="split-test-pct">10%</span>
+          <input type="range" id="split-test-slider" name="test_pct">
+          <span class="pct-display" id="split-test-pct"></span>
           <span class="row-count" id="split-test-rows"></span>
         </div>
 
@@ -147,8 +147,7 @@
 
       <div class="form-group">
         <label class="form-label" for="split-seed">Random Seed</label>
-        <input type="number" id="split-seed" name="seed" class="form-control" value="42"
-               style="max-width:120px" min="0" step="1">
+        <input type="number" id="split-seed" name="seed" class="form-control" style="max-width:120px" step="1">
         <div class="form-help">The same seed and table make the same split. Change it for another ordering.</div>
       </div>
       <div class="form-help" id="split-facts"></div>
@@ -203,25 +202,27 @@
     document.getElementById('split-mode-help').textContent = MODE_HELP[mode] || '';
   }
 
-  // ── Sliders: the three always add up to 100% ──────────
+  // ── Sliders: the three always add up to 100%, each within its range (the request model's, on the slider) ──
+  var low = {train: parseInt(trainSlider.min), val: parseInt(valSlider.min), test: parseInt(testSlider.min)};
+  var high = {train: parseInt(trainSlider.max), val: parseInt(valSlider.max), test: parseInt(testSlider.max)};
   function syncSliders(changed) {
     var train = parseInt(trainSlider.value), val = parseInt(valSlider.value), test = parseInt(testSlider.value);
     if (changed === 'train') {
       val = 100 - train - test;
-      if (val < 1) { val = 1; test = 100 - train - val; }
-      if (test < 0) { test = 0; val = 100 - train; }
+      if (val < low.val) { val = low.val; test = 100 - train - val; }
+      if (test < low.test) { test = low.test; val = 100 - train - test; }
     } else if (changed === 'val') {
       train = 100 - val - test;
-      if (train < 1) { train = 1; test = 100 - train - val; }
-      if (test < 0) { test = 0; train = 100 - val; }
+      if (train < low.train) { train = low.train; test = 100 - train - val; }
+      if (test < low.test) { test = low.test; train = 100 - val - test; }
     } else if (changed === 'test') {
       val = 100 - train - test;
-      if (val < 1) { val = 1; train = 100 - val - test; }
-      if (train < 1) { train = 1; val = 100 - train - test; }
+      if (val < low.val) { val = low.val; train = 100 - val - test; }
+      if (train < low.train) { train = low.train; val = 100 - train - test; }
     }
-    train = Math.max(1, Math.min(98, train));
-    val = Math.max(1, Math.min(98, val));
-    test = Math.max(0, Math.min(98, test));
+    train = Math.max(low.train, Math.min(high.train, train));
+    val = Math.max(low.val, Math.min(high.val, val));
+    test = Math.max(low.test, Math.min(high.test, test));
     var total = train + val + test;
     if (total !== 100) { if (changed !== 'val') val += (100 - total); else train += (100 - total); }
     trainSlider.value = train; valSlider.value = val; testSlider.value = test;

@@ -306,19 +306,13 @@ def test_the_tool_file_is_the_request_model() -> None:
     assert stale_tools(PLUGIN_DIR) is None
 
 
-def test_the_pages_fields_are_the_requests_fields() -> None:
+def test_the_pages_fields_are_the_requests_fields_and_start_from_it() -> None:
     names = set(re.findall(r'\bname="([a-z_]+)"', UI))
     assert names == set(SplitRequest.model_fields)
-    fields = SplitRequest.model_fields
-    for field_id, name in [
-        ("split-train-slider", "train_pct"),
-        ("split-val-slider", "val_pct"),
-        ("split-test-slider", "test_pct"),
-        ("split-seed", "seed"),
-    ]:
-        tag = re.search(rf'<input[^>]*id="{field_id}"[^>]*>', UI, re.S)
-        assert tag is not None
-        assert f'value="{fields[name].default}"' in tag.group(0), name
+    # Defaults and ranges are the model's: the runtime gives them to the fields (PAGE_START).
+    for tag in re.findall(r"<(?:input|select)\b[^>]*>", UI, re.S):
+        assert not re.search(r'\s(value|min|max|maxlength)="', tag), tag
+    assert " selected" not in UI
     modes = re.findall(r'<option value="([a-z_]+)"', UI)
     assert modes == list(SplitRequest.model_fields["mode"].annotation.__args__)
 
@@ -328,17 +322,33 @@ def test_the_page_lists_its_jobs_under_the_form() -> None:
     assert UI.index("</tlc-job-list>") < UI.index('<details class="plugin-help">')
 
 
-# The page's script with a stub DOM, PLUGIN_API (its check route answering) and PluginJobs.
+def page_start() -> dict[str, dict[str, str]]:
+    """The fields as the runtime starts them from the request model: value, min and max, by element id."""
+    properties = SplitRequest.model_json_schema()["properties"]
+    start: dict[str, dict[str, str]] = {}
+    for field_id, name in [
+        ("split-train-slider", "train_pct"),
+        ("split-val-slider", "val_pct"),
+        ("split-test-slider", "test_pct"),
+        ("split-seed", "seed"),
+        ("split-mode", "mode"),
+    ]:
+        keys = {"value": "default", "min": "minimum", "max": "maximum"}
+        start[field_id] = {attr: str(properties[name][key]) for attr, key in keys.items() if key in properties[name]}
+    return start
+
+
+# The page's script with a stub DOM, PLUGIN_API (its check route answering) and PluginJobs; its fields as the runtime
+# starts them (page_start(), the third argument).
 PAGE_HARNESS = r"""
 const vm = require('node:vm');
 const fs = require('node:fs');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const script = html.slice(html.indexOf('<script>') + 8, html.indexOf('</script>'));
-const init = {'split-train-slider': '70', 'split-val-slider': '20', 'split-test-slider': '10', 'split-seed': '42',
-              'split-mode': 'random'};
+const init = JSON.parse(process.argv[3]);
 const els = {};
 function el(id) {
-  return els[id] || (els[id] = {id, value: init[id] || '', textContent: '', title: '', disabled: false, style: {},
+  return els[id] || (els[id] = {id, value: '', textContent: '', title: '', disabled: false, style: {}, ...init[id],
     innerHTML: '', classList: {toggle() {}}, listeners: {}, invalid: false, checkValidity() { return !this.invalid; },
     getAttribute() { return null; },
     addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
@@ -407,7 +417,10 @@ def test_the_page_shows_the_checks_answer_and_starts_its_fields(tmp_path: Path) 
     harness = tmp_path / "page.cjs"
     harness.write_text(PAGE_HARNESS, encoding="utf-8")
     done = subprocess.run(
-        ["node", str(harness), str(PLUGIN_DIR / "ui.html")], check=True, capture_output=True, text=True
+        ["node", str(harness), str(PLUGIN_DIR / "ui.html"), json.dumps(page_start())],
+        check=True,
+        capture_output=True,
+        text=True,
     )
     seen = json.loads(done.stdout)
     assert seen["blocked"] == [True, "Choose a table to enable Split Table.", 0], "no table, nothing to check"
