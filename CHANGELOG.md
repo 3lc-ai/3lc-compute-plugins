@@ -172,12 +172,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   doesn't keep pages, Split opens fresh as before.
 - **Split's page, its job and its MCP tool take one request.** The fields are those of `SplitRequest`
   (`table_url`, `mode`, `train_pct`, `val_pct`, `test_pct`, `seed`, `group_column`, `keep_count`, `counts`,
-  `table_name`), and each field's name on the page is the parameter it sets; the page sends them as they are
-  (`PLUGIN_API.state.values()`). The worker checks them before the split runs: a refused field fails the job
-  with Split's sentence, and nothing is written. The `split` MCP tool (`mcp-tools.json`, written from the
-  model) takes the same arguments. As the fields change, the page asks Split what the split would make, the
-  rows each part gets (and its groups), or why it can't be made, which Split Table then says. An empty seed
-  is 42. Split now needs Compute Service 1.3.0 (`min_service_version`).
+  `table_name`), and each field's name on the page is the parameter it sets; the page starts the job with
+  them as they are (`PLUGIN_API.state.start()`), and takes their defaults and ranges from the model. The
+  worker checks them before the split runs: a refused field fails the job with Split's sentence, and nothing
+  is written. The `split` MCP tool (`mcp-tools.json`, written from the model) takes the same arguments. As
+  the fields change, the page asks Split what the split would make (`PLUGIN_API.state.check`), the rows each
+  part gets (and its groups), or why it can't be made, which Split Table then says. An empty seed is 42.
+  Split now needs Compute Service 1.3.0 (`min_service_version`).
 - **Split has five modes in one field.** `random` shuffles the rows and cuts them by the percentages;
   `stratified` keeps each class's share in every part (the table needs a categorical label column);
   `grouped` keeps every row with one value of the group column in one part, and the percentages count

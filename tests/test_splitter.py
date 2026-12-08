@@ -338,8 +338,8 @@ def page_start() -> dict[str, dict[str, str]]:
     return start
 
 
-# The page's script with a stub DOM, PLUGIN_API (its check route answering) and PluginJobs; its fields as the runtime
-# starts them (page_start(), the third argument).
+# The page's script with a stub DOM and PLUGIN_API, whose state.check the harness answers as the runtime would (a
+# verdict for the fields as they are); its fields as the runtime starts them (page_start(), the third argument).
 PAGE_HARNESS = r"""
 const vm = require('node:vm');
 const fs = require('node:fs');
@@ -355,24 +355,24 @@ function el(id) {
     querySelectorAll() { return []; }});
 }
 function fire(id, type) { (el(id).listeners[type] || []).forEach(fn => fn({})); }
-const started = [], toasts = [], checks = [];
+const started = [], toasts = [];
 let answer = () => new Promise(() => {});
-let verdict = {ok: true, facts: {rows: 105, parts: {train: 74, val: 21, test: 10}}};
+let hear = null;
+const ready = {ok: true, facts: {rows: 105, parts: {train: 74, val: 21, test: 10}}};
 const values = () => ({table_url: el('split-table-url').value, mode: el('split-mode').value,
   train_pct: +el('split-train-slider').value, val_pct: +el('split-val-slider').value,
   test_pct: +el('split-test-slider').value, seed: +el('split-seed').value});
 const ctx = {
-  document: {getElementById: el}, URLSearchParams, setTimeout: (fn) => { fn(); return 0; }, clearTimeout() {}, console,
-  PluginJobs: {start(id, body) { started.push([id, body]); return answer(); }},
+  document: {getElementById: el}, URLSearchParams, console,
 };
 ctx.window = {location: {search: ''}, PLUGIN_API: {
-  context: {projectName: ''}, getConfig: () => 'http://compute',
-  authFetch: (url, init) => {
-    checks.push([url, JSON.parse(init.body)]);
-    return Promise.resolve({ok: true, json: () => verdict});
-  },
+  context: {projectName: ''},
   showToast: (message, kind) => toasts.push([message, kind]),
-  state: {values},
+  state: {
+    values,
+    check(onVerdict) { hear = onVerdict; onVerdict(null); return () => {}; },
+    start() { started.push(values()); return answer(); },
+  },
 }};
 vm.createContext(ctx);
 vm.runInContext(script, ctx);
@@ -380,21 +380,21 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 const button = el('split-submit-btn');
 (async () => {
   const seen = {};
-  seen.blocked = [button.disabled, el('split-submit-why').textContent, checks.length];
+  seen.blocked = [button.disabled, el('split-submit-why').textContent];
   el('split-table-url').value = 's3://b/projects/p/datasets/d/tables/initial/';
   fire('split-form', 'input');
-  await tick(); await tick();
-  seen.ready = [button.disabled, el('split-train-rows').textContent, el('split-facts').textContent, checks[0]];
-  const stratify = 'The table has no categorical label column to stratify by: choose random';
-  verdict = {ok: false, problems: [{field: 'mode', message: stratify}]};
+  hear(ready);
+  seen.ready = [button.disabled, el('split-train-rows').textContent, el('split-facts').textContent];
+  const stratify = 'Split: The table has no categorical label column to stratify by: choose random';
   el('split-mode').value = 'stratified';
   fire('split-form', 'change');
-  await tick(); await tick();
+  hear(null);
+  seen.waiting = [button.disabled, el('split-train-rows').textContent];
+  hear({ok: false, problems: [{field: 'mode', message: '…'}], text: stratify});
   seen.refused = [button.disabled, el('split-submit-why').textContent];
-  verdict = {ok: true, facts: {rows: 105, parts: {train: 74, val: 21, test: 10}}};
   el('split-mode').value = 'random';
   fire('split-form', 'change');
-  await tick(); await tick();
+  hear(ready);
   let release;
   answer = () => new Promise(resolve => { release = resolve; });
   fire('split-submit-btn', 'click');
@@ -403,7 +403,7 @@ const button = el('split-submit-btn');
   release({job_id: 'j1', status: 'queued'});
   await tick(); await tick();
   seen.after = [button.disabled, toasts.length];
-  answer = () => Promise.resolve({detail: 'train_pct: too high'});
+  answer = () => Promise.reject(new Error('train_pct: too high'));
   fire('split-submit-btn', 'click');
   await tick(); await tick(); await tick();
   seen.toast = toasts[0];
@@ -423,17 +423,13 @@ def test_the_page_shows_the_checks_answer_and_starts_its_fields(tmp_path: Path) 
         text=True,
     )
     seen = json.loads(done.stdout)
-    assert seen["blocked"] == [True, "Choose a table to enable Split Table.", 0], "no table, nothing to check"
-    url = "s3://b/projects/p/datasets/d/tables/initial/"
-    body = {"table_url": url, "mode": "random", "train_pct": 70, "val_pct": 20, "test_pct": 10, "seed": 42}
-    assert seen["ready"] == [
-        False,
-        "74 rows",
-        "The table has 105 rows.",
-        ["http://compute/api/plugins/splitter/check", body],
-    ]
+    assert seen["blocked"] == [True, "Choose a table to enable Split Table."]
+    assert seen["ready"] == [False, "74 rows", "The table has 105 rows."]
+    assert seen["waiting"] == [False, ""], "no verdict for the fields as they are: no facts, the job checks"
     assert seen["refused"] == [True, "Split: The table has no categorical label column to stratify by: choose random"]
     assert seen["while"] is True, "one click, one split"
-    assert seen["body"] == ["splitter", body], "the run body is the page's fields, nothing else"
+    url = "s3://b/projects/p/datasets/d/tables/initial/"
+    body = {"table_url": url, "mode": "random", "train_pct": 70, "val_pct": 20, "test_pct": 10, "seed": 42}
+    assert seen["body"] == body, "the run body is the page's fields, nothing else"
     assert seen["after"] == [False, 0]
     assert seen["toast"] == ["train_pct: too high", "error"]
