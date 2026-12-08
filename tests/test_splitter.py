@@ -123,7 +123,8 @@ def _run_job(params: dict[str, Any], tmp_path: Path) -> list[dict[str, Any]]:
 
 
 def test_a_split_reports_on_its_card(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Each split's rows as a metric, the first split's table for Open, and a summary of what was made and how."""
+    """What it runs with at once, each split's rows as a metric, the first split's table for Open, and a summary of
+    what was made and how."""
     _fake_tlc(monkeypatch)
     params = {"table_url": "s3://bucket/t", "strategy": "random", "train_pct": 60, "val_pct": 30, "test_pct": 10}
     events = _run_job({**params, "seed": 3}, tmp_path)
@@ -134,21 +135,28 @@ def test_a_split_reports_on_its_card(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     ]
     assert [e["run_url"] for e in events if e["event"] == "result"] == ["s3://bucket/train"]
     assert [(e["name"], e["value"]) for e in events if e["event"] == "output"] == [
+        ("summary", {"details": {"strategy": "random", "seed": 3}}),
         (
             "summary",
             {
                 "message": "Split 20 rows into train: 12 rows, val: 6 rows, test: 2 rows.",
                 "details": {"source rows": 20, "strategy": "random", "seed": 3},
             },
-        )
+        ),
     ]
+    kinds = [e["event"] for e in events]
+    assert kinds.index("output") < kinds.index("progress"), "what it runs with, before the work"
     assert not [e for e in events if e["event"] == "custom"], "the card says it all: no event of Split's own"
     assert [e for e in events if e["event"] == "progress"][-1]["percent"] == 100
 
 
 def test_a_refused_split_reports_nothing_but_its_failure(tmp_path: Path) -> None:
+    events: list[dict[str, Any]] = []
+    params = {"table_url": "s3://bucket/t", "train_pct": 70, "val_pct": 20, "test_pct": 0}
+    ctx = JobContext("job-1", params, tmp_path, sink=events.append, cancel_event=threading.Event())
     with pytest.raises(ValueError, match="must equal 100%"):
-        _run_job({"table_url": "s3://bucket/t", "train_pct": 70, "val_pct": 20, "test_pct": 0}, tmp_path)
+        splitter.SplitterPlugin().run_job(ctx)
+    assert events == []
 
 
 # The page's script with a stub DOM, PLUGIN_API, PluginJobs and TlcData; `run(steps)` returns what each step saw.
