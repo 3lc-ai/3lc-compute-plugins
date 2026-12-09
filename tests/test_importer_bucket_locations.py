@@ -33,7 +33,6 @@ def test_yolo_yaml_on_a_bucket_resolves_to_urls(monkeypatch: pytest.MonkeyPatch)
     images, categories = imp._parse_yolo_yaml_for_split(yaml_url, "val")
     assert images == "s3://b/datasets/coco128/images/val" and categories == {0: "person", 1: "bike"}
     assert imp._parse_yolo_dataset_root(yaml_url) == "s3://b/datasets/coco128"
-    assert imp._parse_yolo_image_root(yaml_url, "train") == "s3://b/datasets/coco128/images/train"
     splits = imp._parse_yolo_splits(yaml_url)
     assert splits["splits"] == ["train", "val"] and splits["name"] == "coco128"
 
@@ -50,9 +49,6 @@ def test_yolo_local_yaml_still_resolves_on_disk(tmp_path: Path) -> None:
     (tmp_path / "data.yaml").write_text("train: images/train\nval: images/val\nnames:\n  0: cat\n")
     images, categories = imp._parse_yolo_yaml_for_split(str(tmp_path / "data.yaml"), "val")
     assert images == str((tmp_path / "images" / "val").resolve()) and categories == {0: "cat"}
-    assert imp._parse_yolo_image_root(str(tmp_path / "data.yaml"), "val") == str(
-        (tmp_path / "images" / "val").resolve()
-    )
 
 
 def test_coco_images_folder_is_inferred_next_to_bucket_annotations(monkeypatch: pytest.MonkeyPatch) -> None:

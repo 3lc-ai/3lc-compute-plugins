@@ -175,6 +175,64 @@ def _detect_common_folder(paths: list[str]) -> str:
     return common
 
 
+def _text(value: Any) -> str:
+    return str(value).strip() if value is not None else ""
+
+
+def _int(value: Any) -> int:
+    """A cell as a whole number; an empty cell, or one that is not a number, is 0."""
+    try:
+        return int(float(_text(value))) if _text(value) else 0
+    except (ValueError, TypeError):
+        return 0
+
+
+def _float(value: Any) -> float:
+    """A cell as a number; an empty cell, or one that is not a number, is 0."""
+    try:
+        return float(_text(value)) if _text(value) else 0.0
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def _csv_column(tlc: Any, config: dict[str, Any], cells: list[Any]) -> tuple[Any, list[Any]]:
+    """One chosen column of the file as the table holds it: its schema and its values, a value per row."""
+    kind = config.get("type", "string")
+    categorical = config.get("categorical", False)
+    if kind == "image_url":
+        return tlc.schemas.ImageSchema(sample_type="url"), [_text(cell) for cell in cells]
+    if categorical and kind == "string":
+        # The classes are the column's distinct texts in order; an empty cell gets the first.
+        names = sorted({_text(cell) for cell in cells} - {""})
+        index = {name: position for position, name in enumerate(names)}
+        schema = tlc.schemas.CategoricalLabelSchema(classes=[_sanitize_label(name) for name in names])
+        return schema, [index.get(_text(cell), 0) for cell in cells]
+    if categorical and kind == "int":
+        values = [_int(cell) for cell in cells]
+        labels = config.get("labels", {})
+        # Keyed by the value: the rows hold the column's own integers, which need not start at 0.
+        classes = {value: _sanitize_label(labels.get(str(value), f"class_{value}")) for value in sorted(set(values))}
+        return tlc.schemas.CategoricalLabelSchema(classes=classes), values
+    if kind == "float":
+        return tlc.schemas.Float32Schema(), [_float(cell) for cell in cells]
+    if kind == "int":
+        return tlc.schemas.Int32Schema(), [_int(cell) for cell in cells]
+    return tlc.schemas.StringSchema(), [_text(cell) for cell in cells]
+
+
+def _csv_columns(
+    tlc: Any, selected_columns: list[dict[str, Any]], csv_rows: list[list[Any]]
+) -> tuple[dict[str, Any], dict[str, list[Any]]]:
+    """The chosen columns' schemas and values, by column name."""
+    schemas: dict[str, Any] = {}
+    values: dict[str, list[Any]] = {}
+    for config in selected_columns:
+        index = config["index"]
+        cells = [row[index] if index < len(row) else None for row in csv_rows]
+        schemas[config["name"]], values[config["name"]] = _csv_column(tlc, config, cells)
+    return schemas, values
+
+
 def _execute_csv_new(
     file_bytes: bytes,
     filename: str,
@@ -199,52 +257,7 @@ def _execute_csv_new(
     if not csv_rows:
         return {"success": False, "message": "No data rows found in file.", "table_url": None, "details": {}}
 
-    # Build column schemas
-    col_schemas: dict[str, Any] = {}
-    for col_cfg in selected_columns:
-        col_name = col_cfg["name"]
-        col_type = col_cfg.get("type", "string")
-        is_categorical = col_cfg.get("categorical", False)
-        idx = col_cfg["index"]
-
-        raw_values = [row[idx] if idx < len(row) else None for row in csv_rows]
-
-        if col_type == "image_url":
-            col_schemas[col_name] = tlc.schemas.ImageSchema(sample_type="url")
-        elif is_categorical and col_type == "string":
-            unique_strings = sorted({str(v).strip() for v in raw_values if v is not None and str(v).strip()})
-            sanitized_classes = [_sanitize_label(s) for s in unique_strings]
-            col_schemas[col_name] = tlc.schemas.CategoricalLabelSchema(classes=sanitized_classes)
-        elif is_categorical and col_type == "int":
-            labels = col_cfg.get("labels", {})
-            all_ints: set[int] = set()
-            for v in raw_values:
-                try:
-                    iv = int(float(str(v).strip())) if v is not None and str(v).strip() else 0
-                except (ValueError, TypeError):
-                    iv = 0
-                all_ints.add(iv)
-            # Keyed by the value: the rows hold the column's own integers, which need not start at 0.
-            classes = {i: _sanitize_label(labels.get(str(i), f"class_{i}")) for i in sorted(all_ints)}
-            col_schemas[col_name] = tlc.schemas.CategoricalLabelSchema(classes=classes)
-        elif col_type == "float":
-            col_schemas[col_name] = tlc.schemas.Float32Schema()
-        elif col_type == "int":
-            col_schemas[col_name] = tlc.schemas.Int32Schema()
-        else:
-            col_schemas[col_name] = tlc.schemas.StringSchema()
-
-    # Pre-compute string-to-int mappings for categorical string columns
-    _str_maps: dict[str, dict[str, int]] = {}
-    for col_cfg in selected_columns:
-        if col_cfg.get("type") == "string" and col_cfg.get("categorical"):
-            idx = col_cfg["index"]
-            unique_strings = sorted({
-                str(v).strip()
-                for v in (r[idx] if idx < len(r) else None for r in csv_rows)
-                if v is not None and str(v).strip()
-            })
-            _str_maps[col_cfg["name"]] = {s: i for i, s in enumerate(unique_strings)}
+    col_schemas, col_values = _csv_columns(tlc, selected_columns, csv_rows)
 
     alias_result = None
     # Register alias if image columns exist and alias is enabled
@@ -280,48 +293,8 @@ def _execute_csv_new(
             description=description or "",
             schema=col_schemas,
         )
-
-        # Add rows
-        for csv_row in csv_rows:
-            row_data: dict[str, Any] = {}
-            for col_cfg in selected_columns:
-                idx = col_cfg["index"]
-                col_name = col_cfg["name"]
-                col_type = col_cfg.get("type", "string")
-                is_categorical = col_cfg.get("categorical", False)
-                raw_val = csv_row[idx] if idx < len(csv_row) else None
-
-                if col_type == "image_url":
-                    row_data[col_name] = str(raw_val).strip() if raw_val is not None else ""
-                elif is_categorical and col_type == "string":
-                    s = str(raw_val).strip() if raw_val is not None else ""
-                    row_data[col_name] = _str_maps[col_name].get(s, 0)
-                elif is_categorical and col_type == "int":
-                    try:
-                        row_data[col_name] = (
-                            int(float(str(raw_val).strip())) if raw_val is not None and str(raw_val).strip() else 0
-                        )
-                    except (ValueError, TypeError):
-                        row_data[col_name] = 0
-                elif col_type == "float":
-                    try:
-                        row_data[col_name] = (
-                            float(str(raw_val).strip()) if raw_val is not None and str(raw_val).strip() else 0.0
-                        )
-                    except (ValueError, TypeError):
-                        row_data[col_name] = 0.0
-                elif col_type == "int":
-                    try:
-                        row_data[col_name] = (
-                            int(float(str(raw_val).strip())) if raw_val is not None and str(raw_val).strip() else 0
-                        )
-                    except (ValueError, TypeError):
-                        row_data[col_name] = 0
-                else:
-                    row_data[col_name] = str(raw_val).strip() if raw_val is not None else ""
-
-            writer.add_row(row_data)
-
+        for row_index in range(len(csv_rows)):
+            writer.add_row({name: values[row_index] for name, values in col_values.items()})
         table = writer.finalize()
 
     finally:
@@ -384,74 +357,7 @@ def _execute_csv_extend(
         empty_row = [None] * num_cols
         csv_rows.extend([list(empty_row) for _ in range(source_row_count - csv_row_count)])
 
-    # Build column schemas and row data
-    new_schemas: dict[str, Any] = {}
-    new_col_data: dict[str, list[Any]] = {}
-
-    for col_cfg in selected_columns:
-        idx = col_cfg["index"]
-        col_name = col_cfg["name"]
-        col_type = col_cfg.get("type", "string")
-        is_categorical = col_cfg.get("categorical", False)
-
-        raw_values = [row[idx] if idx < len(row) else None for row in csv_rows]
-
-        if col_type == "image_url":
-            str_values = [str(v).strip() if v is not None else "" for v in raw_values]
-            new_schemas[col_name] = tlc.schemas.ImageSchema(sample_type="url")
-            new_col_data[col_name] = str_values
-
-        elif is_categorical and col_type == "string":
-            unique_strings = sorted({str(v).strip() for v in raw_values if v is not None and str(v).strip()})
-            string_to_int = {s: i for i, s in enumerate(unique_strings)}
-            sanitized_classes = [_sanitize_label(s) for s in unique_strings]
-            new_schemas[col_name] = tlc.schemas.CategoricalLabelSchema(classes=sanitized_classes)
-            int_values = []
-            for v in raw_values:
-                s = str(v).strip() if v is not None else ""
-                int_values.append(string_to_int.get(s, 0))
-            new_col_data[col_name] = int_values
-
-        elif is_categorical and col_type == "int":
-            labels = col_cfg.get("labels", {})
-            int_values_list: list[int] = []
-            all_ints: set[int] = set()
-            for v in raw_values:
-                try:
-                    iv = int(float(str(v).strip())) if v is not None and str(v).strip() else 0
-                except (ValueError, TypeError):
-                    iv = 0
-                int_values_list.append(iv)
-                all_ints.add(iv)
-            # Keyed by the value: the rows hold the column's own integers, which need not start at 0.
-            classes = {i: _sanitize_label(labels.get(str(i), f"class_{i}")) for i in sorted(all_ints)}
-            new_schemas[col_name] = tlc.schemas.CategoricalLabelSchema(classes=classes)
-            new_col_data[col_name] = int_values_list
-
-        elif col_type == "float":
-            float_values = []
-            for v in raw_values:
-                try:
-                    float_values.append(float(str(v).strip()) if v is not None and str(v).strip() else 0.0)
-                except (ValueError, TypeError):
-                    float_values.append(0.0)
-            new_schemas[col_name] = tlc.schemas.Float32Schema()
-            new_col_data[col_name] = float_values
-
-        elif col_type == "int":
-            int_values_plain: list[int] = []
-            for v in raw_values:
-                try:
-                    int_values_plain.append(int(float(str(v).strip())) if v is not None and str(v).strip() else 0)
-                except (ValueError, TypeError):
-                    int_values_plain.append(0)
-            new_schemas[col_name] = tlc.schemas.Int32Schema()
-            new_col_data[col_name] = int_values_plain
-
-        else:
-            str_values = [str(v).strip() if v is not None else "" for v in raw_values]
-            new_schemas[col_name] = tlc.schemas.StringSchema()
-            new_col_data[col_name] = str_values
+    new_schemas, new_col_data = _csv_columns(tlc, selected_columns, csv_rows)
 
     # Build a single EditedTable with all new columns
     from tlc._core.objects.tables.from_table.edited_table import EditedTable
@@ -1272,20 +1178,6 @@ def _parse_yolo_dataset_root(dataset_yaml: str) -> str:
     """
     cfg, yaml_dir = _yolo_config(dataset_yaml)
     return _yolo_root(cfg, yaml_dir)
-
-
-def _parse_yolo_image_root(dataset_yaml: str, split: str) -> str:
-    """Extract the image root folder for a specific split from a YOLO dataset.yaml.
-
-    Reads ``path`` (dataset root) and the split key (e.g. ``train``, ``val``)
-    from the YAML, then returns the resolved folder.
-    """
-    cfg, yaml_dir = _yolo_config(dataset_yaml)
-    split_dir = str(cfg.get(split, split) or split)
-    resolved = _yolo_resolve(split_dir, _yolo_root(cfg, yaml_dir))
-
-    # Go up to parent of "images" if the resolved path contains it
-    return pu.parent_of(resolved) if pu.name_of(resolved) == "images" else resolved
 
 
 _YOLO_TASK_MAP = {
