@@ -22,11 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CSV/Excel Import counts all of a column's unique values. The count stopped at 200, so a larger column's
   "unique values will be auto-mapped" line was wrong.
 
-- Import says why the splits of a multi-split import (YOLO train, val and test) failed. The result used to
-  read only "Failed: train, val, test"; it now gives the reason once when every split failed alike, or one
-  line per split otherwise. A stopped split is listed as cancelled, not failed, and a split that landed keeps
-  its Open links when another split failed.
-
 - Merge and Export no longer report a stopped job as finished. A merge or export stopped before it ran says it
   was cancelled (an export killed partway says its output may hold part of the export), and one stopped too
   late to prevent its output says it finished before it could be stopped. A merge stopped while its tables load
@@ -96,11 +91,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Image Metrics' Select All, Clear and Recommended** are disabled while the metric list loads and
   while they would change nothing ("Nothing to clear: no metric is selected."), saying so in their
   tooltips.
-- **Import says what it waits for.** The format form's Import names the first required field left
-  empty ("Fill in Project Name to enable Import YOLO Dataset."), an annotations path with no COCO
-  annotations, detected splits all unticked, a cloud project whose alias would point at a local disk,
-  and a running import, on the line under it and in its tooltip; also after split detection or
-  "Import Next Split" fill the form.
+- **Import says what it waits for.** Import names the first source its format needs that is empty ("Fill in
+  Dataset YAML to enable Import."), a missing project name, listed splits all unticked, a cloud project
+  whose alias would point at a local disk, and what Import's check refuses about the source ("Annotations
+  Path: No COCO annotations were found here on …"), on the line under it and in its tooltip.
 - **The CSV / Excel wizard's Next and Import say what they wait for.** Next (step 2) is disabled until a
   column is ticked, instead of answering with a toast. Import (step 3) waits for a project and a dataset
   name, or the table to extend, and is disabled while "Run on" is a GPU node ("Set Run on to this
@@ -143,8 +137,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Importer: the alias stays on the folder you picked when a run reads a copy.** When the Hub points
   an import at a copy of its data on a GPU node, or at a path named there, the persisted alias keeps
   pointing at the picked folder and only the run's session alias follows the copy, so the table's
-  paths resolve to the source everywhere. The fragment echoes its source fields
-  (`submitted_sources`) so the import can tell. An alias set above the source folder (a dataset
+  paths resolve to the source everywhere. The page sends the picked folder beside its
+  fields (`alias_source_folder`) so the import can tell. An alias set above the source folder (a dataset
   root) moves by the same subfolders; when the copy does not keep that layout, the import refuses
   rather than writing paths that resolve to the wrong place.
 - **Importer: a missing source fails the import before anything acts on it.** Required fields and
@@ -174,6 +168,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the empty name field shows it as it will be once the tables can be merged.
   The Actions menu offers Merge for 2 to 10 selected tables, which it opens with, and its description
   says it stacks rows (it said it combined columns).
+
+#### Import: one request, one job
+
+- **Import's page, its job and its MCP tool take one request.** The fields are those of `ImportRequest`:
+  `format`, the format's sources (`dataset_yaml`, `annotations_file`, `image_folder`, `folder_path`,
+  `csv_path`), `splits`, `annotation_type`, `task`, `modality`, `project`, `dataset_name`, `table_name`,
+  `description` and the alias (`alias_token`, `alias_folder`, `alias_source_folder`). A key the request
+  doesn't have is refused; a released page's `split` and `alias_enabled` are still taken. The
+  `import_dataset` MCP tool (`mcp-tools.json`, written from the model) takes the same arguments.
+- **An import of several splits is one job.** It makes a table per split (`splits`; empty is every split
+  found), in the datasets `<dataset_name>_<split>`, and reports them as its `tables` output (split, dataset,
+  name, URL, rows) as they are made. A split that fails ends the import: the tables made before it stay,
+  the job's summary names them and the dataset that failed, and the job's error says why. A stop is taken
+  between tables. The page used to start one job per split.
+- **Import checks the source as the job will.** As the form changes, the page asks Import what the import
+  would make (`PLUGIN_API.state.check`): the splits to tick, the classes of a YOLO YAML, the annotation
+  types and the files of a COCO folder, the images folder found beside one COCO file, and the datasets the
+  import makes ("Makes the datasets pets_train, pets_val."). The dataset name may be left empty: it is the
+  source's, shown in the field. The routes the page asked before (`/formats`, `/parse-yolo`,
+  `/parse-coco`) and its `/execute` are gone.
+- **Import's jobs are listed under the form** (`<tlc-job-list>`): the ones under way and the last that
+  ended, whoever started them, each with its progress, what it made, Open (the first table) and Stop.
+  Import is ready again as soon as a job is started. The page's own result box, with a pair of Open links
+  per table, went with it; so did the format banner with Change Format, and Cancel: the format cards stay
+  in view, and Reset starts the page over.
+- **Import stays as it was while you are elsewhere in the Hub.** Import asks to be kept (`[ui] capabilities
+  = ["keep"]`): the format, its sources, the ticked splits and the alias are there when you come back, also
+  after a reload; Reset in its heading starts it over. The CSV / Excel wizard starts over each time: its
+  uploaded file is held by the worker.
+- **Import needs Compute Service 1.3 and Hub 1.3** (`min_service_version`, `min_frontend_version`), which
+  serve the check, the start button and the job list.
 
 #### Other changes
 

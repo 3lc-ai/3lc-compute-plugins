@@ -18,8 +18,6 @@ from tlc_plugin_sdk import JobFailed
 from tlc_plugin_sdk.shared import aliases
 
 from tlc_plugin_importer import ImportPlugin, csv_wizard
-from tlc_plugin_importer.plan import _picked_root
-from tlc_plugin_importer.request import ImportRequest
 
 _register_source_alias = aliases.register_source_alias
 
@@ -61,16 +59,13 @@ def test_the_project_root_chosen_is_the_aliass_too(registered: list[dict[str, An
     assert registered[0]["root_url"] == "s3://b/projects"
 
 
-@pytest.mark.parametrize("picked", ["alias_source_folder", "submitted_sources"])
 def test_a_copy_read_for_one_run_keeps_the_alias_on_the_picked_folder(
-    registered: list[dict[str, Any]], tmp_path: Path, picked: str
+    registered: list[dict[str, Any]], tmp_path: Path
 ) -> None:
     """The host pointed this run at a copy on the node: the rows are folded from the copy, the alias stays put."""
     copy = class_folders(tmp_path / "stage" / "fire-1a2b")
-    source = {"alias_source_folder": "s3://b/data/fire"}
-    if picked == "submitted_sources":
-        source = {"submitted_sources": {"folder_path": "s3://b/data/fire"}}
-    run_import(_folder(copy, alias_folder="s3://b/data/fire", **source), tmp_path / "job")
+    body = _folder(copy, alias_folder="s3://b/data/fire", alias_source_folder="s3://b/data/fire")
+    run_import(body, tmp_path / "job")
     assert registered[0]["image_folder"] == str(copy)  # the session's alias: the files read
     assert registered[0]["remote_path"] == "s3://b/data/fire"  # the project's alias: where they came from
 
@@ -100,17 +95,6 @@ def test_an_alias_above_a_copy_that_lost_the_layout_is_refused(
 def test_a_released_pages_body_may_ask_for_no_alias(registered: list[dict[str, Any]], tmp_path: Path) -> None:
     run_import(_folder(class_folders(tmp_path / "fire"), alias_enabled="false"), tmp_path / "job")
     assert registered == []
-
-
-def test_the_echo_names_the_picked_folder_only_when_the_host_rewrote_it(tmp_path: Path) -> None:
-    picked = str(tmp_path / "picked")
-
-    def root(**fields: Any) -> str | None:
-        return _picked_root(ImportRequest.model_validate({"format": "folder", **fields}))
-
-    assert root(folder_path=picked, submitted_sources={"folder_path": picked}) is None
-    assert root(folder_path=picked) is None  # no echo
-    assert root(folder_path="/node/stage/x", submitted_sources={"folder_path": picked}) == picked
 
 
 def test_a_csv_imports_alias_is_registered_before_its_table_is_written(

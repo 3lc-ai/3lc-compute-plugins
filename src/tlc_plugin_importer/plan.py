@@ -137,13 +137,6 @@ class Plan:
                 message += " The import was stopped."
             details = {"project": project, "datasets": len(made), "rows": rows}
         ctx.output("summary", {"message": message, "details": details})
-        if failed is None and not ctx.cancelled:
-            # What the page's own result box reads.
-            ctx.metric("rows", rows)
-            ctx.metric("project", project)
-            if len(made) == 1:
-                ctx.metric("dataset", made[0].dataset)
-            ctx.progress(percent=100, label=message)
 
 
 def plan_import(request: ImportRequest) -> Plan:
@@ -323,28 +316,6 @@ def refuse_missing_sources(request: ImportRequest) -> None:
             raise JobFailed(msg)
 
 
-def _picked_root(request: ImportRequest) -> str | None:
-    """The folder the alias covers as the person picked it, when the host pointed this run at a copy; else ``None``.
-
-    A released page echoes its source fields in ``submitted_sources``; the host rewrites only the fields
-    themselves, so a difference between a field and its echo is that rewrite.
-    """
-    echo = request.submitted_sources
-    if all(getattr(request, name) == value for name, value in echo.items()):
-        return None
-    try:
-        picked = ImportRequest.model_validate({**request.model_dump(), **echo})
-        if picked.format == "yolo":
-            # The picked YAML may not be on this machine: its folder then stands for the dataset's root.
-            try:
-                return formats.read_yolo(picked.dataset_yaml).root
-            except Exception:
-                return pu.parent_of(picked.dataset_yaml)
-        return picked.image_folder or picked.folder_path or None
-    except Exception:
-        return None
-
-
 def register_alias(ctx: JobContext, request: ImportRequest, project: str, read_folder: str) -> dict[str, Any] | None:
     """Register the project's URL alias for the images under ``read_folder``, before any row is written.
 
@@ -365,7 +336,7 @@ def register_alias(ctx: JobContext, request: ImportRequest, project: str, read_f
     from tlc_plugin_sdk.shared import aliases
 
     token = request.alias_token or aliases.default_alias_token(project)
-    source = request.alias_source_folder or _picked_root(request) or read_folder
+    source = request.alias_source_folder or read_folder
     folder = request.alias_folder or source or read_folder
     if source and read_folder and source != read_folder:
         ctx.log(f"Reading the data from {read_folder}; <{token}> keeps pointing at {folder}.")

@@ -3,7 +3,12 @@ id = "importer"
 name = "Import"
 description = "Import datasets from CSV, Excel, COCO, YOLO, and image folders into 3LC projects."
 version = "0.2.5"
-min_service_version = "1.2.0"
+# The page's check (`PLUGIN_API.state.check`) and its start button (`data-start`) are the runtime's, and its job
+# list follows the plugin's jobs (`PluginJobs.watch`), all from the runtime Compute 1.3 serves; Compute 1.3 keeps
+# the summary a job reports.
+min_service_version = "1.3.0"
+# <tlc-job-list> (the page's jobs) is defined by the Hub from 1.3.0 on.
+min_frontend_version = "1.3.0"
 icon = "↑"
 icon_svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V2M4.5 6l3.5-4 3.5 4"/><path d="M2 14h12"/></svg>'
 
@@ -17,6 +22,11 @@ priority = 90
 quick_action = true
 quick_action_label = "Import Dataset"
 quick_action_description = "Import data from CSV, Excel, COCO, YOLO, or image folders"
+# A Hub that keeps pages hides this one while the person is elsewhere and shows it again as it was: the format,
+# its sources and the ticked splits (keep); its jobs are the job list's. The CSV / Excel wizard starts over: its
+# uploaded file is the worker's. A Compute Service or Hub that doesn't know the name leaves it out, and the page
+# opens fresh each time.
+capabilities = ["keep"]
 
 [runtime]
 isolation = "venv"

@@ -43,9 +43,8 @@ REQUIRED_SOURCES: dict[str, dict[str, str]] = {
 #: The tasks a COCO import knows.
 COCO_TASKS = ("detection", "segmentation")
 #: Body keys of the Import page of released versions, taken beside the fields: ``split`` (one split, into
-#: ``dataset_name`` exactly as given), ``alias_enabled`` (``false``: no alias) and ``submitted_sources`` (each
-#: source as it was picked, when the host pointed the run at a copy).
-_OLDER_KEYS = ("split", "alias_enabled", "submitted_sources")
+#: ``dataset_name`` exactly as given) and ``alias_enabled`` (``false``: no alias).
+_OLDER_KEYS = ("split", "alias_enabled")
 _ON = ("true", True, "1", 1)
 
 
@@ -126,7 +125,6 @@ class ImportRequest(RunRequest):
 
     _names_as_given: bool = PrivateAttr(default=False)
     _alias_off: bool = PrivateAttr(default=False)
-    _submitted_sources: dict[str, str] = PrivateAttr(default_factory=dict)
 
     @model_validator(mode="wrap")
     @classmethod
@@ -140,9 +138,6 @@ class ImportRequest(RunRequest):
         request: ImportRequest = handler(data)
         request._names_as_given = bool(str(older.get("split") or "").strip())
         request._alias_off = older.get("alias_enabled", True) not in _ON
-        echo = older.get("submitted_sources")
-        if isinstance(echo, Mapping):
-            request._submitted_sources = {key: str(echo[key] or "").strip() for key in SOURCE_FIELDS if key in echo}
         return request
 
     @field_validator("splits", mode="before")
@@ -183,11 +178,6 @@ class ImportRequest(RunRequest):
     def alias_off(self) -> bool:
         """Whether the body asked for no alias (a released page's ``alias_enabled``)."""
         return self._alias_off
-
-    @property
-    def submitted_sources(self) -> dict[str, str]:
-        """The sources as they were picked, when the body echoes them."""
-        return self._submitted_sources
 
     def source(self) -> str:
         """The place the import reads: the first source its format needs."""

@@ -1,1544 +1,725 @@
 <!-- Copyright 2026 3LC Inc. -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Import Wizard — self-contained plugin UI fragment -->
-<!-- All styles provided by main.css + plugin-common.css -->
-
+<!-- Import — self-contained plugin UI fragment -->
 <style>
-/* CSV wizard styles */
-.csv-wizard { font-size: 12px; }
-.csv-step { display: none; }
-.csv-step.active { display: block; }
-.csv-steps-bar { display: flex; gap: 0; margin-bottom: 16px; }
-.csv-step-pill { flex: 1; text-align: center; padding: 8px 4px; font-size: 11px; font-weight: 600;
-  color: var(--text-muted); border-bottom: 2px solid var(--border); cursor: default; transition: all .15s; }
-.csv-step-pill.active { color: var(--accent); border-color: var(--accent); }
-.csv-step-pill.done { color: var(--success); border-color: var(--success); }
+/* Import-specific styles. Classes start with the plugin id: the fragment shares the Hub page. */
+/* The SDK's source widget lays its field out beside Browse. */
+.importer-source { flex: 1; }
+.importer-splits { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+.importer-splits label { display: flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; }
+.importer-found { margin-top: 6px; font-size: 11px; color: var(--text-muted); }
+/* One line kept free for Import's reason, so the page does not move as it comes and goes. */
+.importer-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
 
-.csv-upload-zone {
+/* The CSV / Excel wizard */
+.importer-csv-wizard { font-size: 12px; }
+.importer-csv-step { display: none; }
+.importer-csv-step.active { display: block; }
+.importer-csv-steps-bar { display: flex; gap: 0; margin-bottom: 16px; }
+.importer-csv-step-pill { flex: 1; text-align: center; padding: 8px 4px; font-size: 11px; font-weight: 600;
+  color: var(--text-muted); border-bottom: 2px solid var(--border); cursor: default; transition: all .15s; }
+.importer-csv-step-pill.active { color: var(--accent); border-color: var(--accent); }
+.importer-csv-step-pill.done { color: var(--success); border-color: var(--success); }
+
+.importer-csv-upload-zone {
   border: 2px dashed var(--border); border-radius: var(--radius-lg); padding: 32px; text-align: center;
   cursor: pointer; transition: border-color .15s, background .15s; margin-bottom: 12px;
 }
-.csv-upload-zone:hover { border-color: var(--accent); background: var(--accent-light, rgba(42,74,97,.04)); }
-.csv-upload-zone.dragging { border-color: var(--accent); background: var(--accent-light, rgba(42,74,97,.08)); }
-.csv-upload-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
-.csv-upload-sub { font-size: 11px; color: var(--text-muted); }
+.importer-csv-upload-zone:hover, .importer-csv-upload-zone.dragging { border-color: var(--accent); background: var(--accent-light); }
+.importer-csv-upload-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.importer-csv-note { font-size: 11px; color: var(--text-muted); }
+.importer-csv-small { font-size: 10px; color: var(--text-muted); }
+.importer-csv-heading { font-size: 11px; font-weight: 600; }
+.importer-csv-file-info { margin-bottom: 12px; }
+.importer-csv-field { font-size: 11px; }
 
-.csv-preview-wrap { max-height: 300px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 12px; }
-.csv-preview-table { width: 100%; border-collapse: collapse; font-size: 11px; }
-.csv-preview-table th {
+.importer-csv-preview-wrap { max-height: 300px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 12px; }
+.importer-csv-preview-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.importer-csv-preview-table th {
   position: sticky; top: 0; background: var(--bg-card); padding: 6px 8px; text-align: left;
   font-weight: 600; border-bottom: 2px solid var(--border); white-space: nowrap; z-index: 1;
 }
-.csv-preview-table td { padding: 4px 8px; border-bottom: 1px solid var(--border-light, rgba(0,0,0,.04)); white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
-.csv-preview-table tr:hover td { background: var(--row-hover-bg); }
+.importer-csv-preview-table td { padding: 4px 8px; border-bottom: 1px solid var(--border-light); white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.importer-csv-preview-table tr:hover td { background: var(--row-hover-bg); }
 
-.csv-col-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
-.csv-col-card {
+.importer-csv-col-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.importer-csv-col-card {
   border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px;
   display: flex; align-items: flex-start; gap: 10px; transition: border-color .15s;
 }
-.csv-col-card.selected { border-color: var(--selection-border, var(--golden-border)); background: var(--row-selected-bg, var(--accent-light)); }
-.csv-col-card .col-header { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-.csv-col-card .col-name { font-weight: 600; font-size: 12px; }
-.csv-col-card .col-type-badge { font-size: 10px; padding: 1px 6px; border-radius: 3px; background: var(--bg-secondary, #f0f0f0); color: var(--text-muted); }
-.csv-col-card .col-sample { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
-.csv-col-config { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-light, rgba(0,0,0,.06)); font-size: 11px; }
-.csv-col-config label { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; cursor: pointer; }
-.csv-col-config select { font-size: 11px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-card); }
+.importer-csv-col-card.selected { border-color: var(--selection-border, var(--golden-border)); background: var(--row-selected-bg, var(--accent-light)); }
+.importer-csv-col-body { flex: 1; min-width: 0; }
+.importer-csv-col-header { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.importer-csv-col-name { font-weight: 600; font-size: 12px; }
+.importer-csv-col-type { font-size: 10px; padding: 1px 6px; border-radius: 3px; background: var(--bg-secondary); color: var(--text-muted); }
+.importer-csv-col-sample { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+.importer-csv-col-config { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-light); font-size: 11px; }
+.importer-csv-col-config label { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; cursor: pointer; }
+.importer-csv-col-config select { font-size: 11px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-card); }
+.importer-csv-mapped { margin-top: 4px; font-size: 10px; color: var(--text-muted); }
 
-.csv-labels-grid { display: grid; grid-template-columns: 50px 1fr; gap: 4px 8px; margin-top: 6px; font-size: 11px; align-items: center; }
-.csv-labels-grid input { font-size: 11px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; width: 100%; }
+.importer-csv-labels-grid { display: grid; grid-template-columns: 50px 1fr; gap: 4px 8px; margin-top: 6px; font-size: 11px; align-items: center; }
+.importer-csv-labels-grid input { font-size: 11px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; width: 100%; }
+.importer-csv-labels-head { font-weight: 600; }
 
-.csv-result { padding: 16px; border-radius: var(--radius-lg); font-size: 12px; margin-top: 12px; }
-.csv-result.success { background: rgba(5,150,105,.08); border: 1px solid rgba(5,150,105,.2); }
-.csv-result.error { background: rgba(239,68,68,.08); border: 1px solid rgba(239,68,68,.2); }
-
-.csv-mode-toggle { display: flex; gap: 0; margin-bottom: 14px; }
-.csv-mode-btn { flex: 1; padding: 10px 8px; text-align: center; font-size: 12px; font-weight: 600;
+.importer-csv-mode-toggle { display: flex; gap: 0; margin-bottom: 14px; }
+.importer-csv-mode-btn { flex: 1; padding: 10px 8px; text-align: center; font-size: 12px; font-weight: 600;
   border: 1px solid var(--border); cursor: pointer; transition: all .15s; background: var(--bg-card); color: var(--text-secondary); }
-.csv-mode-btn:first-child { border-radius: 6px 0 0 6px; }
-.csv-mode-btn:last-child { border-radius: 0 6px 6px 0; border-left: none; }
-.csv-mode-btn.active { background: var(--row-selected-bg, var(--accent-light)); color: var(--text); border-color: var(--selection-border, var(--golden-border)); }
+.importer-csv-mode-btn:first-child { border-radius: 6px 0 0 6px; }
+.importer-csv-mode-btn:last-child { border-radius: 0 6px 6px 0; border-left: none; }
+.importer-csv-mode-btn.active { background: var(--row-selected-bg, var(--accent-light)); color: var(--text); border-color: var(--selection-border, var(--golden-border)); }
 
 /* A wizard step's buttons. The main button's reason has its own line under them, starting under that
-   button, and always one line high, so nothing moves as it comes and goes (PBI 19074). The reason line
-   spans a flexible column, so a long reason wraps there and never widens the buttons' columns. */
-.csv-actions { display: grid; grid-template-columns: auto auto 1fr; column-gap: 8px; align-items: center;
+   button, and always one line high, so nothing moves as it comes and goes. The reason line spans a
+   flexible column, so a long reason wraps there and never widens the buttons' columns. */
+.importer-csv-actions { display: grid; grid-template-columns: auto auto 1fr; column-gap: 8px; align-items: center;
   justify-items: start; }
-.csv-actions .csv-why { grid-column: 2 / -1; margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
-
-/* Format selection banner (collapsed state) */
-.format-selected-banner {
-  display: flex; align-items: center; gap: 12px;
-  padding: 12px 16px; margin-bottom: 4px;
-  background: var(--accent-light, rgba(42,74,97,.06));
-  border: 1.5px solid var(--accent);
-  border-radius: var(--radius-lg, 8px);
-  animation: plugin-badge-in 0.3s ease-out both;
-}
-.format-selected-banner .fmt-icon { font-size: 24px; flex-shrink: 0; }
-.format-selected-banner .fmt-name { font-size: 14px; font-weight: 700; color: var(--text); }
-.format-selected-banner .fmt-desc { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+.importer-csv-actions .importer-csv-why { grid-column: 2 / -1; margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
+.importer-csv-links { display: flex; gap: 8px; margin-top: 10px; }
 </style>
 
 <div class="plugin-page plugin-workbench">
   <header class="plugin-page-heading">
-  <h1>Import dataset</h1>
-  <p>Create a table from your source files.</p>
-</header>
+    <h1>Import dataset</h1>
+    <p>Create a table from your source files.</p>
+  </header>
 
-  <!-- Format selector -->
-  <div class="format-grid" id="format-grid">
-    <div style="font-size:13px;color:var(--text-muted)">Loading formats…</div>
+  <!-- The format: one of the cards, kept in the field under them. -->
+  <div class="format-grid" id="importer-format-grid" role="group" aria-label="Format">
+    <button type="button" class="format-card" data-format="yolo" aria-pressed="false">
+      <span class="format-card-name">YOLO Dataset</span>
+      <span class="format-card-desc">A dataset.yaml with detection, segmentation, pose or oriented box labels.</span>
+    </button>
+    <button type="button" class="format-card" data-format="coco" aria-pressed="false">
+      <span class="format-card-name">COCO Dataset</span>
+      <span class="format-card-desc">COCO annotations in a JSON file or annotations folder.</span>
+    </button>
+    <button type="button" class="format-card" data-format="folder" aria-pressed="false">
+      <span class="format-card-name">Image Folder</span>
+      <span class="format-card-desc">Images organized in class folders, or a single folder.</span>
+    </button>
+    <button type="button" class="format-card" data-format="unlabeled" aria-pressed="false">
+      <span class="format-card-name">Unlabeled Images</span>
+      <span class="format-card-desc">Images to label later. Starts with empty annotations and zero weights.</span>
+    </button>
+    <button type="button" class="format-card" data-format="csv_detection" aria-pressed="false">
+      <span class="format-card-name">CSV Detection</span>
+      <span class="format-card-desc">Bounding boxes in a CSV, with ImageId, class and bbox columns, plus images.</span>
+    </button>
+    <button type="button" class="format-card" data-format="csv" aria-pressed="false">
+      <span class="format-card-name">CSV / Excel</span>
+      <span class="format-card-desc">Create a table from a spreadsheet, or add columns to an existing table.</span>
+    </button>
+  </div>
+  <textarea hidden id="importer-format" name="format" data-needs="Choose a format"></textarea>
+
+  <!-- The form of every format but CSV / Excel. A group shows for the formats its data-modes names; a source
+       is required for the formats its data-required names. -->
+  <div class="card" id="importer-form" style="display:none;margin-bottom:16px">
+    <div class="card-header"><div class="card-title">Source &amp; output</div></div>
+    <div class="card-body">
+      <div class="plugin-form-columns">
+      <div>
+      <div class="form-group" data-modes="yolo">
+        <label class="form-label" for="importer-dataset-yaml">Dataset YAML</label>
+        <input type="text" id="importer-dataset-yaml" name="dataset_yaml" class="form-control importer-source"
+               placeholder="/path/to/dataset.yaml" data-required="yolo" data-source="file" data-accept="*.yaml,*.yml">
+        <div class="form-help">Path to the YOLO dataset YAML file (e.g. coco128.yaml).</div>
+      </div>
+
+      <div class="form-group" data-modes="coco">
+        <label class="form-label" for="importer-annotations-file">Annotations Path</label>
+        <input type="text" id="importer-annotations-file" name="annotations_file" class="form-control importer-source"
+               placeholder="/path/to/annotations/ or .../instances_train2017.json" data-required="coco"
+               data-source="any" data-accept="*.json">
+        <div class="form-help">Path to a JSON file, or an annotations folder to auto-detect splits.</div>
+      </div>
+
+      <div class="form-group" data-modes="csv_detection">
+        <label class="form-label" for="importer-csv-path">CSV File</label>
+        <input type="text" id="importer-csv-path" name="csv_path" class="form-control importer-source"
+               placeholder="/path/to/annotations.csv" data-required="csv_detection" data-source="file"
+               data-accept="*.csv" data-upload>
+        <div class="form-help">CSV with columns: ImageId, class, bbox (space-separated x0 y0 x1 y1, normalized 0-1).</div>
+      </div>
+
+      <div class="form-group" data-modes="coco csv_detection" id="importer-image-folder-group">
+        <label class="form-label" for="importer-image-folder">Images Folder</label>
+        <input type="text" id="importer-image-folder" name="image_folder" class="form-control importer-source"
+               placeholder="/path/to/images/" data-required="csv_detection" data-source="folder">
+        <div class="form-help" data-modes="coco">Path to the folder containing the images. Empty: the folder found beside the annotations.</div>
+        <div class="form-help" data-modes="csv_detection">Folder containing images as {ImageId}.png (or .jpg).</div>
+      </div>
+
+      <div class="form-group" data-modes="folder unlabeled">
+        <label class="form-label" for="importer-folder-path">Folder Path</label>
+        <input type="text" id="importer-folder-path" name="folder_path" class="form-control importer-source"
+               placeholder="/path/to/images/" data-required="folder unlabeled" data-source="folder">
+        <div class="form-help" data-modes="folder">Path to folder of images. Use subdirectory-per-class for classification datasets (e.g. images/cat/, images/dog/).</div>
+        <div class="form-help" data-modes="unlabeled">Path to a folder of images (scans recursively).</div>
+      </div>
+
+      <!-- The kinds of annotations a COCO folder holds, when it holds several: chosen in the list, kept in the field. -->
+      <div class="form-group" data-modes="coco" id="importer-annotation-type-group">
+        <label class="form-label" for="importer-annotation-type">Annotation Type</label>
+        <input type="text" hidden id="importer-annotation-type" name="annotation_type">
+        <select id="importer-annotation-type-choice" class="form-control" autocomplete="off"
+                aria-label="Annotation Type" style="max-width:240px"></select>
+        <div class="form-help">Multiple annotation types found. Select which to import.</div>
+      </div>
+
+      <!-- The splits the check found: ticked in the boxes, kept one per line in the field, for the source
+           named in the field beside it. -->
+      <div class="form-group" data-modes="yolo coco">
+        <label class="form-label" for="importer-splits">Splits to Import</label>
+        <textarea hidden id="importer-splits" name="splits"></textarea>
+        <input type="text" hidden id="importer-splits-for">
+        <div class="importer-splits" id="importer-splits-boxes"></div>
+        <div class="form-help" id="importer-splits-help"></div>
+        <div class="importer-found" id="importer-found"></div>
+      </div>
+
+      <div class="form-group" data-modes="yolo coco">
+        <label class="form-label required" for="importer-task">Task Type</label>
+        <select id="importer-task" name="task" class="form-control">
+          <option value="detection">Object Detection</option>
+          <option value="segmentation">Segmentation</option>
+          <option value="pose" data-modes="yolo">Pose / Keypoints</option>
+          <option value="obb" data-modes="yolo">Oriented Bounding Boxes (OBB)</option>
+        </select>
+        <div class="form-help">Choose the kind of labels in this dataset.</div>
+      </div>
+
+      <div class="form-group" data-modes="unlabeled">
+        <label class="form-label required" for="importer-modality">Modality</label>
+        <select id="importer-modality" name="modality" class="form-control">
+          <option value="classification">Classification</option>
+          <option value="detection">Object Detection (Bounding Boxes)</option>
+          <option value="instance_segmentation">Instance Segmentation</option>
+        </select>
+        <div class="form-help">Determines the annotation columns created in the table.</div>
+      </div>
+      </div>
+
+      <div>
+      <div class="form-group">
+        <label class="form-label required" for="importer-project">Project Name</label>
+        <input type="text" id="importer-project" name="project" class="form-control" placeholder="my-project">
+        <div class="form-help">3LC project to create or add to.</div>
+      </div>
+      <div id="importer-location"></div>
+
+      <div class="form-group">
+        <label class="form-label" for="importer-dataset-name">Dataset Name</label>
+        <input type="text" id="importer-dataset-name" name="dataset_name" class="form-control"
+               placeholder="The source's name">
+        <div class="form-help" id="importer-makes"></div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="importer-table-name">Table Name</label>
+        <input type="text" id="importer-table-name" name="table_name" class="form-control" placeholder="initial">
+        <div class="form-help" id="importer-table-name-help"></div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="importer-description">Description</label>
+        <textarea id="importer-description" name="description" class="form-control"
+                  placeholder="Optional description of this dataset..."></textarea>
+      </div>
+
+      <!-- The SDK's alias card is built around these two fields. The folder the images were found under
+           (the check's "alias root") is kept beside them, for the source named in the field after it. -->
+      <div id="importer-alias">
+        <input type="text" id="importer-alias-token" name="alias_token" class="form-control" placeholder="From source folder">
+        <input type="text" id="importer-alias-folder" name="alias_folder" class="form-control" placeholder="From the selected data">
+      </div>
+      <input type="text" hidden id="importer-alias-source-folder" name="alias_source_folder">
+      <input type="text" hidden id="importer-alias-for">
+      </div>
+      </div><!-- /plugin-form-columns -->
+
+      <hr class="divider">
+      <div style="display:flex;gap:10px;align-items:center">
+        <button type="button" class="btn btn-primary btn-lg" data-start
+                aria-describedby="importer-start-why" disabled>↑ Import</button>
+      </div>
+      <div id="importer-start-why" class="text-sm text-muted importer-why" data-start-why></div>
+    </div>
   </div>
 
-  <!-- Running-import notice (seeded from the host's job list on mount) -->
-  <div id="import-running-notice" class="alert alert-info" style="display:none;margin-bottom:14px"></div>
-
-  <!-- Form area (standard formats) -->
-  <div id="import-form-area"></div>
-
-  <!-- CSV wizard area (hidden by default) -->
-  <div id="csv-wizard-area" style="display:none">
-    <div class="csv-wizard">
-      <div class="csv-steps-bar">
-        <div class="csv-step-pill active" data-step="1">1. Upload File</div>
-        <div class="csv-step-pill" data-step="2">2. Select Columns</div>
-        <div class="csv-step-pill" data-step="3">3. Output & Execute</div>
+  <!-- The CSV / Excel wizard: it uploads a file to the worker and starts its import itself, with the fields
+       named here. They are no part of the form above: the form neither sends nor keeps them. -->
+  <div id="importer-csv-area" style="display:none;margin-bottom:16px">
+    <div class="importer-csv-wizard">
+      <input type="hidden" id="importer-csv-session" name="session_id">
+      <input type="hidden" id="importer-csv-mode" name="mode">
+      <input type="hidden" id="importer-csv-columns" name="selected_columns">
+      <div class="importer-csv-steps-bar">
+        <div class="importer-csv-step-pill active" data-step="1">1. Upload File</div>
+        <div class="importer-csv-step-pill" data-step="2">2. Select Columns</div>
+        <div class="importer-csv-step-pill" data-step="3">3. Output &amp; Execute</div>
       </div>
 
       <!-- Step 1: Upload -->
-      <div class="csv-step active" id="csv-step-1">
-        <div class="csv-upload-zone" id="csv-drop-zone">
-          <div class="csv-upload-title">Drop CSV or Excel file here</div>
-          <div class="csv-upload-sub">or click to browse — .csv, .xlsx supported</div>
-          <input type="file" id="csv-file-input" accept=".csv,.xlsx,.xls" style="display:none">
+      <div class="importer-csv-step active" id="importer-csv-step-1">
+        <div class="importer-csv-upload-zone" id="importer-csv-drop-zone">
+          <div class="importer-csv-upload-title">Drop CSV or Excel file here</div>
+          <div class="importer-csv-note">or click to browse — .csv, .xlsx supported</div>
+          <input type="file" id="importer-csv-file-input" accept=".csv,.xlsx,.xls" style="display:none">
         </div>
-        <div id="csv-file-info" style="display:none;font-size:11px;color:var(--text-muted);margin-bottom:12px"></div>
-        <div id="csv-preview-area" style="display:none">
-          <div style="font-size:11px;font-weight:600;margin-bottom:6px">Preview <span id="csv-row-count" style="color:var(--text-muted);font-weight:400"></span></div>
-          <div class="csv-preview-wrap" id="csv-preview-wrap"></div>
+        <div id="importer-csv-file-info" class="importer-csv-note importer-csv-file-info" style="display:none"></div>
+        <div id="importer-csv-preview-area" style="display:none">
+          <div class="importer-csv-heading" style="margin-bottom:6px">Preview <span id="importer-csv-row-count" class="importer-csv-note" style="font-weight:400"></span></div>
+          <div class="importer-csv-preview-wrap" id="importer-csv-preview-wrap"></div>
           <div style="display:flex;gap:8px;margin-top:8px">
-            <button class="btn btn-primary btn-sm" id="csv-next-1">Next: Select Columns</button>
-            <button class="btn btn-secondary btn-sm" id="csv-cancel-1">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" id="importer-csv-next-1">Next: Select Columns</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="importer-csv-cancel-1">Cancel</button>
           </div>
         </div>
       </div>
 
       <!-- Step 2: Column selection -->
-      <div class="csv-step" id="csv-step-2">
+      <div class="importer-csv-step" id="importer-csv-step-2">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-          <div style="font-size:11px;font-weight:600">Select columns to include</div>
+          <div class="importer-csv-heading">Select columns to include</div>
           <div style="display:flex;gap:6px">
-            <button class="btn btn-ghost btn-sm" id="csv-sel-all" disabled>Select All</button>
-            <button class="btn btn-ghost btn-sm" id="csv-desel-all" disabled>Deselect All</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="importer-csv-sel-all" disabled>Select All</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="importer-csv-desel-all" disabled>Deselect All</button>
           </div>
         </div>
-        <div class="csv-col-list" id="csv-col-list"></div>
-        <div class="csv-actions">
-          <button class="btn btn-secondary btn-sm" id="csv-back-2">Back</button>
-          <button class="btn btn-primary btn-sm" id="csv-next-2" aria-describedby="csv-next-2-why" disabled>Next: Output & Execute</button>
-          <div id="csv-next-2-why" class="text-sm text-muted csv-why"></div>
+        <div class="importer-csv-col-list" id="importer-csv-col-list"></div>
+        <div class="importer-csv-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="importer-csv-back-2">Back</button>
+          <button type="button" class="btn btn-primary btn-sm" id="importer-csv-next-2" aria-describedby="importer-csv-next-2-why" disabled>Next: Output &amp; Execute</button>
+          <div id="importer-csv-next-2-why" class="text-sm text-muted importer-csv-why"></div>
         </div>
       </div>
 
       <!-- Step 3: Output mode + Execute -->
-      <div class="csv-step" id="csv-step-3">
-        <div id="csv-config-summary"></div>
+      <div class="importer-csv-step" id="importer-csv-step-3">
+        <div id="importer-csv-config-summary"></div>
 
-        <div style="font-size:11px;font-weight:600;margin-bottom:8px;margin-top:14px">Output Mode</div>
-        <div class="csv-mode-toggle">
-          <div class="csv-mode-btn active" data-mode="create_new">Create New Table</div>
-          <div class="csv-mode-btn" data-mode="extend_existing">Extend Existing Table</div>
+        <div class="importer-csv-heading" style="margin-bottom:8px;margin-top:14px">Output Mode</div>
+        <div class="importer-csv-mode-toggle">
+          <div class="importer-csv-mode-btn active" data-mode="create_new">Create New Table</div>
+          <div class="importer-csv-mode-btn" data-mode="extend_existing">Extend Existing Table</div>
         </div>
 
         <!-- Create New fields -->
-        <div id="csv-mode-create" style="display:block">
+        <div id="importer-csv-mode-create">
           <div class="form-group">
-            <label class="form-label required">Project Name</label>
-            <input type="text" id="csv-project" class="form-control" placeholder="my-project" style="font-size:11px" required>
+            <label class="form-label required" for="importer-csv-project">Project Name</label>
+            <input type="text" id="importer-csv-project" class="form-control importer-csv-field" placeholder="my-project" autocomplete="off">
           </div>
-          <div id="csv-project-location"></div>
+          <div id="importer-csv-location"></div>
           <div class="form-group">
-            <label class="form-label required">Dataset Name</label>
-            <input type="text" id="csv-dataset" class="form-control" placeholder="my-dataset" style="font-size:11px" required>
+            <label class="form-label required" for="importer-csv-dataset">Dataset Name</label>
+            <input type="text" id="importer-csv-dataset" class="form-control importer-csv-field" placeholder="my-dataset" autocomplete="off">
           </div>
           <div class="form-group">
-            <label class="form-label">Table Name</label>
-            <input type="text" id="csv-table-name" class="form-control" placeholder="initial" style="font-size:11px">
+            <label class="form-label" for="importer-csv-table-name">Table Name</label>
+            <input type="text" id="importer-csv-table-name" class="form-control importer-csv-field" placeholder="initial" autocomplete="off">
             <div class="form-help">Table revision name. Leave blank for 'initial'.</div>
           </div>
           <div class="form-group">
-            <label class="form-label">Description (optional)</label>
-            <input type="text" id="csv-create-desc" class="form-control" placeholder="" style="font-size:11px">
+            <label class="form-label" for="importer-csv-create-desc">Description (optional)</label>
+            <input type="text" id="importer-csv-create-desc" class="form-control importer-csv-field" autocomplete="off">
           </div>
-          <div id="csv-alias-area"></div>
+          <div id="importer-csv-alias-area"></div>
         </div>
 
         <!-- Extend Existing fields -->
-        <div id="csv-mode-extend" style="display:none">
+        <div id="importer-csv-mode-extend" style="display:none">
           <div class="form-group">
-            <label class="form-label required">Source Table URL</label>
-            <input type="text" id="csv-extend-url" class="form-control" placeholder="Table URL to extend" style="font-size:11px" required>
+            <label class="form-label required" for="importer-csv-extend-url">Source Table URL</label>
+            <input type="text" id="importer-csv-extend-url" name="table_url" class="form-control importer-csv-field" placeholder="Table URL to extend" autocomplete="off">
           </div>
           <div class="form-group">
-            <label class="form-label">Output Table Name</label>
-            <input type="text" id="csv-extend-name" class="form-control" placeholder="extended" style="font-size:11px" value="extended">
+            <label class="form-label" for="importer-csv-extend-name">Output Table Name</label>
+            <input type="text" id="importer-csv-extend-name" name="output_table_name" class="form-control importer-csv-field" placeholder="extended" autocomplete="off">
           </div>
           <div class="form-group">
-            <label class="form-label">Description (optional)</label>
-            <input type="text" id="csv-extend-desc" class="form-control" placeholder="" style="font-size:11px">
+            <label class="form-label" for="importer-csv-extend-desc">Description (optional)</label>
+            <input type="text" id="importer-csv-extend-desc" class="form-control importer-csv-field" autocomplete="off">
           </div>
         </div>
 
-        <div class="csv-actions" style="margin-top:12px">
-          <button class="btn btn-secondary btn-sm" id="csv-back-3">Back</button>
-          <button class="btn btn-primary btn-sm" id="csv-execute-btn" aria-describedby="csv-execute-why" disabled>Import</button>
-          <span class="spinner" id="csv-spinner" style="display:none"></span>
-          <div id="csv-execute-why" class="text-sm text-muted csv-why"></div>
+        <div class="importer-csv-actions" style="margin-top:12px">
+          <button type="button" class="btn btn-secondary btn-sm" id="importer-csv-back-3">Back</button>
+          <button type="button" class="btn btn-primary btn-sm" id="importer-csv-execute-btn" aria-describedby="importer-csv-execute-why" disabled>Import</button>
+          <span class="spinner" id="importer-csv-spinner" style="display:none"></span>
+          <div id="importer-csv-execute-why" class="text-sm text-muted importer-csv-why"></div>
         </div>
-        <div id="csv-result"></div>
+        <div id="importer-csv-result" style="margin-top:12px"></div>
       </div>
     </div>
   </div>
-</div>
 
+  <!-- Import's jobs: the ones under way and the last that ended, each with its progress, what it made, Open and Stop. -->
+  <tlc-job-list heading="Import jobs"></tlc-job-list>
+
+  <details class="plugin-help"><summary>How an import works</summary><p>An import makes one table per split, in a dataset of its own (name_train, name_val). The images are not copied: the tables refer to them through a URL alias of the project, so the source must stay where it is, and must exist on the machine the import runs on.</p></details>
+</div>
 <script>
 (function() {
   'use strict';
 
   var API = window.PLUGIN_API;
   var computeUrl = API.getConfig('compute_service_url');
-  var formats = [];
-  var selectedFormat = null;
+  var params = new URLSearchParams(window.location.search);
+  // How many class names the line under the splits shows.
+  var SHOWN_CLASSES = 5;
 
-  // Read URL params
-  var urlParams = new URLSearchParams(window.location.search);
-  var prefillProject = urlParams.get('project') || '';
-  var prefillTableUrl = urlParams.get('url') || urlParams.get('table') || '';
+  function byId(id) { return document.getElementById(id); }
+  function each(list, fn) { Array.prototype.forEach.call(list, fn); }
+  function esc(s) {
+    if (!s) return '';
+    var d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : (/s$/.test(word) ? 'es' : 's')); }
+  function lines(text) { return text.split('\n').filter(Boolean); }
+  function fire(field) { field.dispatchEvent(new Event('input', {bubbles: true})); }
 
-  // CSV wizard state
-  var _csvSessionId = '';
+  var form = byId('importer-form');
+  var wizard = byId('importer-csv-area');
+  var cards = byId('importer-format-grid').querySelectorAll('.format-card');
+  var formatField = byId('importer-format');
+  var sources = form.querySelectorAll('[data-source]');
+  var splitsField = byId('importer-splits');
+  var splitsFor = byId('importer-splits-for');
+  var splitBoxes = byId('importer-splits-boxes');
+  var annotationType = byId('importer-annotation-type');
+  var typeChoice = byId('importer-annotation-type-choice');
+  var taskField = byId('importer-task');
+  var imageFolder = byId('importer-image-folder');
+  var projectField = byId('importer-project');
+  var datasetName = byId('importer-dataset-name');
+  var aliasToken = byId('importer-alias-token');
+  var aliasFolder = byId('importer-alias-folder');
+  var aliasSource = byId('importer-alias-source-folder');
+  var aliasFor = byId('importer-alias-for');
+  var placeholders = {images: imageFolder.placeholder, dataset: datasetName.placeholder};
+
+  // The source whose splits the check lists, per format, and what the panel says before it has listed them.
+  var LISTED = {
+    yolo: {field: byId('importer-dataset-yaml'), none: 'Enter a YAML path above to auto-detect splits.',
+           reading: 'Reading the YAML…'},
+    coco: {field: byId('importer-annotations-file'), none: 'Enter an annotations path above to auto-detect splits.',
+           reading: 'Reading the annotations…'},
+  };
+  // What the check last found (its facts), as drawn; and the source it was drawn for.
+  var found = {};
+  var drawn = null;
+
+  // ── What the form was filled in for ────────────────────
+  function listedPath() {
+    var listed = LISTED[formatField.value];
+    return listed ? listed.field.value.trim() : '';
+  }
+  // What the ticked splits belong to: a format, its source and its annotation type. (A key is kept in a
+  // text field, which holds no line break: it is written as JSON.)
+  function splitsKey() { return JSON.stringify([formatField.value, listedPath(), annotationType.value]); }
+  // Whether the splits a key belongs to were listed from the source the form names now.
+  function ofThisSource(key) {
+    try {
+      var parts = JSON.parse(key);
+      return parts[0] === formatField.value && parts[1] === listedPath();
+    } catch (error) {
+      return false;
+    }
+  }
+  // What the alias root belongs to: a format and its sources.
+  function aliasKey() {
+    var parts = [formatField.value];
+    each(sources, function(field) { parts.push(field.value.trim()); });
+    return JSON.stringify(parts);
+  }
+  function drawnKey() { return aliasKey() + annotationType.value; }
+
+  // ── The fields the host reads: the form's project, and the project root chosen ──
+  function hostField(name) {
+    var field = document.createElement('input');
+    field.type = 'text';
+    field.hidden = true;
+    field.name = name;
+    form.appendChild(field);
+    return field;
+  }
+  var projectName = hostField('project_name');
+  var projectRoot = hostField('project_root_url');
+
+  // ── The SDK's widgets, built around the form's own fields ──
+  function mountSource(field) {
+    var options = {mode: field.getAttribute('data-source'), accept: field.getAttribute('data-accept') || '',
+                   placeholder: field.placeholder, allowUpload: field.hasAttribute('data-upload')};
+    var holder = document.createElement('div');
+    holder.innerHTML = _tlcDataSourceHtml(field.id, options);
+    var widget = holder.firstChild, made = widget.querySelector('input[type="text"]');
+    field.parentNode.insertBefore(widget, field);
+    made.parentNode.replaceChild(field, made);
+    _tlcBindDataSource(field.id, computeUrl, 'importer', options);
+  }
+
+  function mountAlias() {
+    var holder = document.createElement('div');
+    holder.innerHTML = _tlcAliasSettingsHtml('importer', '', '');
+    [aliasToken, aliasFolder].forEach(function(field) {
+      var made = holder.querySelector('#' + field.id);
+      made.parentNode.replaceChild(field, made);
+    });
+    byId('importer-alias').appendChild(holder.firstChild);
+  }
+
+  // The card follows its fields as the SDK's does (the source root follows the source and the name is
+  // suggested from it, each until it is edited), told by the values: a field that differs from what the
+  // last sync left in it was edited, by a person or by the kept form coming back, unless it holds the
+  // suggestion.
+  var aliasLeft = {folder: '', token: ''};
+  function editedUnless(field, suggestion) {
+    var value = field.value.trim();
+    if (value && value !== suggestion) field.dataset.userEdited = '1';
+    else delete field.dataset.userEdited;
+  }
+  function followAlias() {
+    var source = aliasSource.value;
+    if (aliasFolder.value !== aliasLeft.folder) editedUnless(aliasFolder, source);
+    if (aliasToken.value !== aliasLeft.token) {
+      var root = aliasFolder.dataset.userEdited ? aliasFolder.value : source;
+      editedUnless(aliasToken, _tlcSuggestedAliasToken(root, projectField.value));
+    }
+    _tlcSyncAliasFromForm('importer', projectField.id, aliasSource.id);
+    aliasLeft = {folder: aliasFolder.value, token: aliasToken.value};
+  }
+
+  // ── The chosen format's fields ─────────────────────────
+  function layout() {
+    var format = formatField.value;
+    each(cards, function(card) {
+      var chosen = card.getAttribute('data-format') === format;
+      card.setAttribute('aria-pressed', String(chosen));
+      card.classList.toggle('active', chosen);
+    });
+    form.style.display = format && format !== 'csv' ? '' : 'none';
+    wizard.style.display = format === 'csv' ? '' : 'none';
+    each(form.querySelectorAll('[data-modes]'), function(el) {
+      var on = el.getAttribute('data-modes').split(' ').indexOf(format) >= 0;
+      if (el.tagName === 'OPTION') { el.hidden = el.disabled = !on; return; }
+      // Each split of several brings its own images folder; one kind of annotations is no choice.
+      if (el.id === 'importer-image-folder-group' && format === 'coco' && (found.datasets || []).length > 1) on = false;
+      if (el.id === 'importer-annotation-type-group' && typeChoice.options.length < 2) on = false;
+      el.style.display = on ? '' : 'none';
+    });
+    if (taskField.selectedOptions[0] && taskField.selectedOptions[0].disabled) taskField.value = taskField.options[0].value;
+    each(sources, function(field) {
+      field.required = field.getAttribute('data-required').split(' ').indexOf(format) >= 0;
+      form.querySelector('label[for="' + field.id + '"]').classList.toggle('required', field.required);
+    });
+  }
+
+  function chooseFormat(format) {
+    if (formatField.value === format) return;
+    formatField.value = format;
+    // What another format reads is not this import's: a field the form no longer shows would still be sent.
+    each(form.querySelectorAll('[data-modes]'), function(group) {
+      if (group.getAttribute('data-modes').split(' ').indexOf(format) >= 0) return;
+      each(group.querySelectorAll('input[name], textarea[name]'), function(field) { field.value = ''; });
+    });
+    if (format === 'csv') csvReset();
+    fire(formatField);
+  }
+
+  // ── What waits on something no field requires ──────────
+  function gate() {
+    projectField.setCustomValidity(projectField.value.trim() ? '' : 'Fill in Project Name to enable Import.');
+    var none = splitBoxes.children.length > 0 && splitsFor.value === splitsKey() && !splitsField.value.trim();
+    splitsField.setCustomValidity(none ? 'Tick at least one split to enable Import.' : '');
+    // A cloud project whose alias would point at a local disk (the alias card says more).
+    aliasFolder.setCustomValidity(_tlcAliasLocationError('importer')
+      ? 'Choose a local project location, or select the data from the bucket, to enable Import.' : '');
+  }
+
+  // Every edit, before the runtime reads the form: the widgets write their fields, and what was found for
+  // another source goes.
+  function follow(event) {
+    var target = event && event.target;
+    if (target && target.classList && target.classList.contains('importer-split')) {
+      var ticked = [];
+      each(splitBoxes.querySelectorAll('.importer-split'), function(box) { if (box.checked) ticked.push(box.value); });
+      splitsField.value = ticked.join('\n');
+    }
+    if (target === typeChoice) annotationType.value = typeChoice.value;
+    layout();
+    projectName.value = projectField.value.trim();
+    projectRoot.value = _tlcGetProjectRoot('importer');
+    if (splitsFor.value !== splitsKey()) {
+      if (!ofThisSource(splitsFor.value)) annotationType.value = '';
+      splitsField.value = '';
+    }
+    if (aliasFor.value !== aliasKey()) aliasSource.value = '';
+    followAlias();
+    gate();
+  }
+
+  // ── What the check found in the source ─────────────────
+  function boxed(facts) {
+    // One COCO file is one dataset: nothing to tick.
+    return !!LISTED[formatField.value] && (facts.splits || []).length > 0 && facts['images folder'] === undefined;
+  }
+
+  // The form takes what was found for its source: every split ticked, and the folder its alias covers.
+  function applyFound(facts) {
+    var changed = false, root = facts['alias root'];
+    if (LISTED[formatField.value] && splitsFor.value !== splitsKey()) {
+      splitsFor.value = splitsKey();
+      if (boxed(facts)) { splitsField.value = facts.splits.join('\n'); changed = true; }
+    }
+    if (root !== undefined && (aliasSource.value !== root || aliasFor.value !== aliasKey())) {
+      changed = changed || aliasSource.value !== root;
+      aliasSource.value = root;
+      aliasFor.value = aliasKey();
+    }
+    if (changed) fire(splitsField);
+  }
+
+  function drawFound(facts) {
+    found = facts || {};
+    var format = formatField.value, listed = LISTED[format] || {};
+    var ticked = lines(splitsField.value), tick = boxed(found);
+    splitBoxes.textContent = '';
+    if (tick) found.splits.forEach(function(split) {
+      var label = document.createElement('label'), box = document.createElement('input');
+      box.type = 'checkbox';
+      box.className = 'importer-split';
+      box.setAttribute('autocomplete', 'off');
+      box.value = split;
+      box.checked = ticked.indexOf(split) >= 0;
+      label.appendChild(box);
+      label.appendChild(document.createTextNode(' ' + split.charAt(0).toUpperCase() + split.slice(1)));
+      splitBoxes.appendChild(label);
+    });
+    byId('importer-splits-help').textContent = tick ? 'Each checked split will be imported as a separate dataset.'
+      : facts ? '' : listedPath() ? listed.reading : listed.none;
+
+    var about = [];
+    if (found.classes) {
+      var names = found['class names'] || [];
+      about.push('Detected: ' + plural(found.classes, 'class') + (names.length ? ' — ' + names.slice(0, SHOWN_CLASSES).join(', ')
+        + (found.classes > SHOWN_CLASSES ? ', …' : '') : ''));
+    }
+    about = about.concat(found.files || []);
+    var line = byId('importer-found');
+    line.textContent = '';
+    about.forEach(function(text) {
+      var row = document.createElement('div');
+      row.textContent = text;
+      line.appendChild(row);
+    });
+
+    // The kinds a source holds stay offered while another of them is read.
+    if (facts || !ofThisSource(splitsFor.value)) {
+      var types = found['annotation types'] || {};
+      typeChoice.textContent = '';
+      Object.keys(types).forEach(function(name) {
+        var option = document.createElement('option');
+        option.value = name;
+        option.textContent = name + ' (' + plural(types[name], 'split') + ')';
+        typeChoice.appendChild(option);
+      });
+      typeChoice.value = found['annotation type'] || '';
+    }
+
+    var datasets = found.datasets || [];
+    imageFolder.placeholder = (format === 'coco' && found['images folder']) || placeholders.images;
+    datasetName.placeholder = found['dataset name'] || placeholders.dataset;
+    // A split's dataset is this name and the split.
+    form.querySelector('label[for="importer-dataset-name"]').textContent =
+      datasets.length && datasets[0] !== found['dataset name'] ? 'Dataset Base Name' : 'Dataset Name';
+    byId('importer-makes').textContent = datasets.length
+      ? 'Makes the ' + (datasets.length > 1 ? 'datasets ' : 'dataset ') + datasets.join(', ') + '.'
+      : "Empty: the source's name.";
+    byId('importer-table-name-help').textContent = datasets.length > 1
+      ? "Applied to every split's table — only the dataset name differs per split. Leave blank for 'initial'."
+      : "Table revision name. Leave blank for 'initial'.";
+    layout();
+  }
+
+  // The check's verdict: null while it is asked, or can't be. What was found stays drawn through an edit
+  // that leaves the sources alone; a refusal draws the facts it carries.
+  function draw(verdict) {
+    if (!verdict && drawn === drawnKey()) return;
+    var facts = verdict ? (verdict.facts || {}) : null;
+    drawn = verdict ? drawnKey() : null;
+    if (facts) applyFound(facts);
+    drawFound(facts);
+    gate();
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // The CSV / Excel wizard
+  // ══════════════════════════════════════════════════════════
+
+  var csvSession = byId('importer-csv-session');
+  var csvMode = byId('importer-csv-mode');
+  var csvChosen = byId('importer-csv-columns');
   var _csvColumns = [];
   var _csvPreview = [];
   var _csvHeaders = [];
   var _csvTotalRows = 0;
   var _csvSelected = {};
   var _csvColConfig = {};
-  var _csvMode = 'create_new';
   var _csvImporting = false;
 
-  // ── Helpers ─────────────────────────────────────────────
-  function _esc(s) {
-    if (!s) return '';
-    var d = document.createElement('div');
-    d.textContent = s;
-    return d.innerHTML;
-  }
-
-  // Alias UI uses shared functions injected below (see {{ALIAS_UI_SCRIPT}})
-
-  // ── Load formats from compute service ───────────────────
-  function loadFormats() {
-    API.authFetch(computeUrl + '/api/plugins/importer/formats')
-      .then(function(r) { return r.json(); })
-      .then(function(data) {
-        formats = data;
-        renderFormatGrid();
-        var autoFormat = urlParams.get('format');
-        if (autoFormat) selectFormat(autoFormat);
-      })
-      .catch(function(err) {
-        document.getElementById('format-grid').innerHTML =
-          '<div style="color:var(--error)">Failed to load import formats: ' + err.message + '</div>';
-      });
-  }
-
-  // ── Render format cards ─────────────────────────────────
-  function renderFormatGrid() {
-    var grid = document.getElementById('format-grid');
-    grid.innerHTML = '';
-    formats.forEach(function(fmt) {
-      var card = document.createElement('button');
-      card.type = 'button';
-      card.setAttribute('aria-pressed', String(selectedFormat === fmt.name));
-      card.dataset.format = fmt.name;
-      card.className = 'format-card' + (selectedFormat === fmt.name ? ' active' : '');
-      card.innerHTML =
-        '<span class="format-card-name">' + _esc(fmt.display_name) + '</span>' +
-        '<span class="format-card-desc">' + _esc(fmt.description) + '</span>';
-      card.onclick = function() { selectFormat(fmt.name); };
-      grid.appendChild(card);
-    });
-  }
-
-  // ── Select a format ─────────────────────────────────────
-  function selectFormat(name) {
-    selectedFormat = name;
-    var url = new URL(window.location);
-    url.searchParams.set('format', name);
-    history.replaceState(null, '', url);
-
-    var fmt = formats.find(function(f) { return f.name === name; });
-
-    // Collapse format grid into compact banner
-    var grid = document.getElementById('format-grid');
-    if (fmt) {
-      grid.innerHTML =
-        '<div class="format-selected-banner">' +
-          '<div style="flex:1">' +
-            '<div class="fmt-name">' + _esc(fmt.display_name) + '</div>' +
-          '</div>' +
-          '<button class="btn btn-secondary btn-sm" id="change-format-btn">Change Format</button>' +
-        '</div>';
-      document.getElementById('change-format-btn').addEventListener('click', _resetToFormatGrid);
-    }
-
-    if (fmt && fmt.custom_ui) {
-      // CSV/Excel — show wizard
-      document.getElementById('import-form-area').style.display = 'none';
-      document.getElementById('csv-wizard-area').style.display = '';
-      csvReset();
-    } else {
-      // Standard form
-      document.getElementById('csv-wizard-area').style.display = 'none';
-      document.getElementById('import-form-area').style.display = '';
-      renderForm();
-    }
-
-    // Scroll to the form
-    var target = (fmt && fmt.custom_ui)
-      ? document.getElementById('csv-wizard-area')
-      : document.getElementById('import-form-area');
-    if (target) {
-      setTimeout(function() { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 100);
-    }
-  }
-
-  function _resetToFormatGrid() {
-    selectedFormat = null;
-    _yoloResetDetect('');
-    _cocoResetDetect('');
-    var url = new URL(window.location);
-    url.searchParams.delete('format');
-    history.replaceState(null, '', url);
-    renderFormatGrid();
-    document.getElementById('csv-wizard-area').style.display = 'none';
-    document.getElementById('import-form-area').style.display = '';
-    document.getElementById('import-form-area').innerHTML = '';
-  }
-
-  // ══════════════════════════════════════════════════════════
-  // STANDARD FORM (YOLO, COCO, Folder, Unlabeled)
-  // ══════════════════════════════════════════════════════════
-
-  function renderForm() {
-    var area = document.getElementById('import-form-area');
-    var fmt = formats.find(function(f) { return f.name === selectedFormat; });
-    if (!fmt) {
-      area.innerHTML = '';
-      return;
-    }
-
-    var html = '<div class="card">';
-    html += '<div class="card-header"><div>';
-    html += '<div class="card-title">Source &amp; output</div>';
-    html += '</div></div>';
-    html += '<div class="card-body">';
-    html += '<form id="import-exec-form" onsubmit="return false;" novalidate>';
-    html += '<div class="plugin-import-fields">';
-
-    var fields = fmt.form_fields || [];
-    for (var i = 0; i < fields.length; i++) {
-      var f = fields[i];
-
-      html += '<div class="form-group">';
-      html += '<label class="form-label' + (f.required ? ' required' : '') + '" for="import-' + f.id + '">';
-      html += _esc(f.label) + '</label>';
-
-      var prefill = (f.id === 'project_name' && prefillProject) ? prefillProject : '';
-
-      if (f.type === 'table_picker') {
-        // The Hub defines <tlc-table-field> from 1.2.0 on. No format has a table field yet; the first
-        // one to use it sets min_frontend_version = "1.2.0" in plugin.toml.
-        html += '<tlc-table-field id="import-' + f.id + '" value="' + _esc(prefill) + '"' +
-                ' placeholder="' + _esc(f.placeholder || 'Select a table…') + '"' +
-                (f.required ? ' required' : '') + '></tlc-table-field>';
-      } else if (f.type === 'data_source') {
-        html += _tlcDataSourceHtml('import-' + f.id, {
-          placeholder: f.placeholder || '',
-          accept: f.accept || '',
-          mode: f.mode || 'file',
-          allowUpload: f.allow_upload || false,
-        });
-      } else if (f.type === 'select') {
-        html += '<select name="' + f.id + '" id="import-' + f.id + '" class="form-control"' +
-                (f.required ? ' required' : '') + '>';
-        var opts = f.options || [];
-        for (var j = 0; j < opts.length; j++) {
-          html += '<option value="' + _esc(opts[j].value) + '">' + _esc(opts[j].label) + '</option>';
-        }
-        html += '</select>';
-      } else if (f.type === 'textarea') {
-        html += '<textarea name="' + f.id + '" id="import-' + f.id + '" class="form-control"' +
-                ' placeholder="' + _esc(f.placeholder || '') + '"' +
-                (f.required ? ' required' : '') + '>' + _esc(prefill) + '</textarea>';
-      } else {
-        html += '<input type="' + (f.type || 'text') + '" name="' + f.id + '" id="import-' + f.id + '"' +
-                ' class="form-control" value="' + _esc(prefill) + '"' +
-                ' placeholder="' + _esc(f.placeholder || '') + '"' +
-                (f.required ? ' required' : '') + '>';
-      }
-
-      if (f.help) {
-        html += '<div class="form-help">' + _esc(f.help) + '</div>';
-      }
-      html += '</div>';
-
-    }
-
-    html += '</div>';
-
-    // Alias settings
-    var initFolder = '';
-    for (var fi = 0; fi < fields.length; fi++) {
-      if (fields[fi].id === 'image_folder' || fields[fi].id === 'folder_path') {
-        initFolder = ''; // will be filled from field value at submit time
-        break;
-      }
-    }
-    html += _tlcProjectLocationHtml('import');
-    html += _tlcAliasSettingsHtml('import', prefillProject, initFolder);
-
-    html += '<hr class="divider">';
-    html += '<div style="display:flex;gap:10px;align-items:center">';
-    html += '<button type="button" class="btn btn-primary btn-lg" id="import-submit-btn"' +
-            ' aria-describedby="import-submit-why" disabled>';
-    html += '↑ Import ' + _esc(fmt.display_name) + '</button>';
-    html += '<button type="button" class="btn btn-secondary" id="import-cancel-btn">Cancel</button>';
-    html += '<span class="spinner" id="import-spinner" style="display:none"></span>';
-    html += '<span id="import-status" style="display:none;font-size:12px;color:var(--text-muted)">';
-    html += 'Importing… this may take a moment.</span>';
-    html += '</div>';
-    // Why Import cannot run yet: its own line, always one line high, so the form does not move.
-    html += '<div id="import-submit-why" class="text-sm text-muted" style="margin-top:6px;line-height:1.5;min-height:1.5em"></div>';
-    html += '<div id="import-progress" style="display:none;margin-top:12px">';
-    html += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">';
-    html += '<span id="import-progress-label" style="font-size:13px;color:var(--text-secondary)">Importing...</span>';
-    html += '<span id="import-progress-time" style="font-size:12px;color:var(--text-muted);margin-left:auto"></span>';
-    html += '</div>';
-    html += '<div style="height:6px;background:var(--bg-tertiary);border-radius:3px;overflow:hidden">';
-    html += '<div id="import-progress-bar" style="height:100%;width:0%;background:var(--accent);border-radius:3px;transition:width 0.3s"></div>';
-    html += '</div>';
-    html += '</div>';
-    html += '<div id="import-queue-panel" style="margin-top:12px"></div>';
-    html += '</form>';
-    // Below the form, under the Import button — a result that appeared above the fields read as a
-    // banner about the form rather than the answer to the button you just pressed (Paul, 2026-09-08).
-    html += '<div id="import-result" style="margin-top:12px"></div>';
-    html += '</div></div>';
-
-    area.innerHTML = html;
-
-    _tlcBindAliasToggle('import');
-    // Detect the folder field id for this format
-    var folderFieldId = null;
-    for (var ai = 0; ai < fields.length; ai++) {
-      if (fields[ai].id === 'image_folder' || fields[ai].id === 'folder_path') {
-        folderFieldId = 'import-' + fields[ai].id;
-        break;
-      }
-    }
-    _tlcBindProjectLocation('import', 'importer');
-    _tlcBindAliasAutoUpdate('import', 'import-project_name', folderFieldId);
-
-    var form = document.getElementById('import-exec-form');
-    form.addEventListener('submit', function(e) {
-      e.preventDefault(); // Never submit on Enter — user must click the button
-    });
-    document.getElementById('import-submit-btn').addEventListener('click', function() {
-      executeImport(fmt);
-    });
-    document.getElementById('import-cancel-btn').addEventListener('click', _resetToFormatGrid);
-
-    // Bind data source widgets (browse + upload). The SDK widget has no required flag,
-    // so mark the input afterwards — the host's required-field cue keys off the attribute.
-    fields.forEach(function(f) {
-      if (f.type === 'data_source') {
-        _tlcBindDataSource('import-' + f.id, computeUrl, 'importer', {
-          accept: f.accept || '',
-          mode: f.mode || 'file',
-        });
-        var dsInput = document.getElementById('import-' + f.id);
-        if (dsInput && f.required) dsInput.required = true;
-      }
-    });
-
-    // A new form has nothing read, and an answer for the last form's path must not land on it.
-    _yoloResetDetect('');
-    _cocoResetDetect('');
-    // YOLO: auto-detect splits from YAML
-    if (fmt.name === 'yolo') {
-      _setupYoloAutoDetect();
-    }
-    // COCO: auto-detect splits from annotations folder
-    if (fmt.name === 'coco') {
-      _setupCocoAutoDetect();
-    }
-
-    // ── Enable/disable submit button based on required fields ──
-    // (input/change anywhere in the form area re-run it: bound once, at the bottom of the script.)
-    _currentFormFmt = fmt;
-    _watchAliasError('import', _checkImportReady);
-    _checkImportReady();
-    // Auto-focus the first empty required field
-    if (_importFirstMissing) {
-      var firstMissing = _importFirstMissing;
-      setTimeout(function() { firstMissing.focus(); }, 100);
-    }
-  }
-
-  var _currentFormFmt = null;
-  // First visible required field without a value, as of the last _checkImportReady().
-  var _importFirstMissing = null;
-
-  // Why the format form's Import cannot run yet, as what to do; '' when it can (PBI 19074).
-  function _importBlocker() {
-    var fmt = _currentFormFmt;
-    var btn = document.getElementById('import-submit-btn');
-    var label = ' to enable Import ' + fmt.display_name + '.';
-    // Busy is the button's own: an import started from an earlier form does not hold up this one.
-    if (btn && btn.dataset.busy) return 'Wait for the import to finish' + label;
-    var fields = fmt.form_fields || [];
-    // For YOLO with auto-detect: skip 'split' (handled by checkboxes).
-    var isYoloMulti = fmt.name === 'yolo' && _yoloDetectedSplits.length > 0;
-    // For COCO with auto-detect: skip 'annotations_file' and 'image_folder' (handled per-split)
-    var isCocoMulti = fmt.name === 'coco' && _cocoDetectedSplits.length > 1;
-
-    for (var i = 0; i < fields.length; i++) {
-      var f = fields[i];
-      if (!f.required) continue;
-
-      // Skip fields that are handled by auto-detect
-      if (isYoloMulti && f.id === 'split') continue;
-      if (isCocoMulti && (f.id === 'annotations_file' || f.id === 'image_folder')) continue;
-
-      // Skip hidden fields (display:none on form-group)
-      var el = document.getElementById('import-' + f.id);
-      if (!el) return 'Reload the page' + label;
-      var group = el.closest('.form-group');
-      if (group && group.style.display === 'none') continue;
-
-      if (!(el.value || '').trim()) {
-        _importFirstMissing = el;
-        // The label as the form shows it ("Dataset Base Name" once splits are detected).
-        var lab = document.querySelector('label[for="import-' + f.id + '"]');
-        return 'Fill in ' + ((lab && lab.textContent.trim()) || f.label) + label;
-      }
-      // The splits imported are the ones read from this very path (Bug 19083). A path being read, or
-      // one that failed, still leaves the field non-empty — don't let that read as "ready": YOLO would
-      // import the hidden Split select's train alone, COCO send a raw, unresolved directory.
-      if (f.id === 'dataset_yaml' && fmt.name === 'yolo' &&
-          (_yoloDetectState !== 'read' || el.value.trim() !== _yoloDetectPath)) {
-        if (_yoloDetectState === 'unreadable') return 'Choose a YAML file that can be read' + label;
-        if (_yoloDetectState === 'nosplit') return 'Choose a YAML that lists a train, val or test split' + label;
-        return 'Wait while the YAML is read' + label;
-      }
-      if (f.id === 'annotations_file' && fmt.name === 'coco' &&
-          (_cocoDetectState !== 'read' || el.value.trim() !== _cocoDetectPath)) {
-        if (_cocoDetectState === 'failed') return 'Choose an Annotations Path with COCO annotations' + label;
-        return 'Wait while the annotations are read' + label;
-      }
-    }
-
-    // Detected splits: at least one ticked (the import makes one table per split).
-    if (isYoloMulti && !_yoloDetectedSplits.some(function(s) { return _yoloCheckedSplits[s]; })) {
-      return 'Tick at least one split' + label;
-    }
-    if (fmt.name === 'coco' && _cocoDetectedSplits.length > 0 &&
-        !_cocoDetectedSplits.some(function(s) { return _cocoCheckedSplits[s.split || s.file]; })) {
-      return 'Tick at least one split' + label;
-    }
-    // A cloud project whose alias would point at a local disk (the alias card says more).
-    if (_tlcAliasLocationError('import')) {
-      return 'Choose a local project location, or select the data from the bucket,' + label;
-    }
-    return '';
-  }
-
-  function _checkImportReady() {
-    var btn = document.getElementById('import-submit-btn');
-    if (!btn || !_currentFormFmt) return;
-
-    // Multi-split (YOLO or COCO): every split gets its own dataset_name, but they all
-    // share this same table_name — stays editable, just update the help text to say so.
-    var multi = (_currentFormFmt.name === 'yolo' && _yoloDetectedSplits.length > 0) ||
-      (_currentFormFmt.name === 'coco' && _cocoDetectedSplits.length > 1);
-    var tnInput = document.getElementById('import-table_name');
-    if (tnInput) {
-      var tnGroup = tnInput.closest('.form-group');
-      var tnHelp = tnGroup ? tnGroup.querySelector('.form-help') : null;
-      if (tnHelp) {
-        tnHelp.textContent = multi
-          ? "Applied to every split's table — only the dataset name differs per split. Leave blank for 'initial'."
-          : "Table revision name. Leave blank for 'initial'.";
-      }
-    }
-
-    // Import, disabled while it cannot run, with the reason in its tooltip and on the line under it.
-    _importFirstMissing = null;
-    var reason = _importBlocker();
-    btn.disabled = !!btn.dataset.busy || !!reason;
-    btn.title = reason;
-    var why = document.getElementById('import-submit-why');
-    if (why) why.textContent = reason;
-  }
-
-  // The alias card's location error changes when the project root arrives, which fires no DOM event:
-  // re-run `gate` when its text changes.
-  function _watchAliasError(prefix, gate) {
-    var el = document.getElementById(prefix + '-alias-location-error');
-    if (!el || typeof MutationObserver === 'undefined') return;
-    new MutationObserver(function() { gate(); }).observe(el, { childList: true, characterData: true, subtree: true });
-  }
-
-  // ── YOLO auto-detect splits from dataset.yaml ──────────
-  var _yoloDetectedSplits = [];   // e.g. ['train', 'val', 'test']
-  var _yoloCheckedSplits = {};    // e.g. {train: true, val: true}
-  var _yoloBaseName = '';         // e.g. 'coco128'
-  var _yoloDetectTimer = null;
-  // The splits above are read from _yoloDetectPath, and only from it (Bug 19083). _yoloDetectState
-  // is '' (no path), 'reading', 'read', 'unreadable' or 'nosplit'. Each path change and each request
-  // takes a new _yoloDetectSeq, so an answer for an earlier one is dropped.
-  var _yoloDetectPath = '';
-  var _yoloDetectState = '';
-  var _yoloDetectSeq = 0;
-  var _yoloNoPathNote = 'Enter a YAML path above to auto-detect splits.';
-
-  function _setupYoloAutoDetect() {
-    var yamlInput = document.getElementById('import-dataset_yaml');
-    if (!yamlInput) return;
-
-    // Replace the split dropdown with an auto-detected splits panel
-    var splitSelect = document.getElementById('import-split');
-    var splitGroup = splitSelect ? splitSelect.closest('.form-group') : null;
-    if (splitGroup) {
-      splitGroup.style.display = 'none';
-      // Insert the splits panel in the same spot (inside the same column wrapper)
-      var panel = document.createElement('div');
-      panel.id = 'yolo-splits-panel';
-      splitGroup.parentNode.insertBefore(panel, splitGroup.nextSibling);
-      // Show a placeholder so column doesn't collapse
-      _yoloSplitsNote(_yoloNoPathNote);
-    }
-
-    // Update dataset_name help text
-    var dsInput = document.getElementById('import-dataset_name');
-    if (dsInput) {
-      var dsHelp = dsInput.parentNode.querySelector('.form-help');
-      if (dsHelp) {
-        dsHelp.textContent = 'Base name — each split is imported as a separate dataset (e.g. coco128_train, coco128_val).';
-      }
-      var dsLabel = dsInput.parentNode.querySelector('.form-label');
-      if (dsLabel) dsLabel.textContent = 'Dataset Base Name';
-    }
-
-    // Auto-detect after a typing pause, or at once when the path is committed (a blur after an edit,
-    // or the browse dialog). A blur with no edit reads nothing again, so unticked splits stay so.
-    // This listener runs before the form area's, so _checkImportReady sees the path's new state.
-    yamlInput.addEventListener('input', function() {
-      var path = yamlInput.value.trim();
-      if (path !== _yoloDetectPath) _yoloResetDetect(path);
-    });
-    yamlInput.addEventListener('change', function() {
-      if (_yoloDetectTimer) { clearTimeout(_yoloDetectTimer); _yoloDetect(); }
-    });
-  }
-
-  // A new YAML path, or a new form: the previous path's splits go at once, and Import waits until
-  // this path is read (Bug 19083).
-  function _yoloResetDetect(path) {
-    _yoloDetectPath = path;
-    _yoloDetectSeq++;
-    _yoloDetectState = path ? 'reading' : '';
-    _yoloDetectedSplits = [];
-    _yoloCheckedSplits = {};
-    _yoloBaseName = '';
-    _yoloSplitsNote(path ? 'Reading the YAML…' : _yoloNoPathNote);
-    clearTimeout(_yoloDetectTimer);
-    _yoloDetectTimer = path ? setTimeout(_yoloDetect, 800) : null;
-  }
-
-  // The splits panel before there are splits to tick: its label and one line, muted or an error.
-  function _yoloSplitsNote(text, isError) {
-    var panel = document.getElementById('yolo-splits-panel');
-    if (!panel) return;
-    panel.innerHTML = '<div class="form-group"><label class="form-label">Splits</label>' +
-      '<div style="font-size:12px;color:var(' + (isError ? '--error' : '--text-muted') + ');padding:8px 0">' +
-      _esc(text) + '</div></div>';
-  }
-
-  // The YAML could not be read, or lists no split: say so under the path; Import stays disabled.
-  function _yoloShowDetectError(state, message) {
-    _yoloDetectState = state;
-    _yoloSplitsNote(message, true);
-    _checkImportReady();
-  }
-
-  function _yoloDetect() {
-    _yoloDetectTimer = null;
-    var seq = ++_yoloDetectSeq;
-    API.authFetch(computeUrl + '/api/plugins/importer/parse-yolo?yaml_path=' + encodeURIComponent(_yoloDetectPath))
-      .then(function(r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
-      })
-      .then(function(data) {
-        if (seq !== _yoloDetectSeq) return;  // the path changed while this one was read
-        if (data.error) {
-          _yoloShowDetectError('unreadable', 'Could not read the YAML: ' + data.error);
-          return;
-        }
-        if (!data.splits || data.splits.length === 0) {
-          _yoloShowDetectError('nosplit', 'This YAML lists no train, val or test split.');
-          return;
-        }
-        _yoloDetectState = 'read';
-        _yoloDetectedSplits = data.splits;
-        _yoloBaseName = data.name || '';
-
-        // Auto-fill dataset base name if empty
-        var dsInput = document.getElementById('import-dataset_name');
-        if (dsInput && !dsInput.value.trim()) {
-          dsInput.value = _yoloBaseName;
-        }
-
-        // Set alias folder to dataset root (common parent of all splits)
-        if (data.root) _tlcSetAliasRoot('import', data.root);
-
-        // Hide the dropdown, show checkboxes
-        var splitSelect = document.getElementById('import-split');
-        var splitGroup = splitSelect ? splitSelect.closest('.form-group') : null;
-        if (splitGroup) splitGroup.style.display = 'none';
-
-        // Pre-check all splits
-        _yoloCheckedSplits = {};
-        _yoloDetectedSplits.forEach(function(s) { _yoloCheckedSplits[s] = true; });
-
-        _renderYoloSplitsPanel(data);
-        _checkImportReady();
-      })
-      .catch(function() {
-        if (seq !== _yoloDetectSeq) return;
-        _yoloShowDetectError('unreadable', 'Could not read the YAML.');
-      });
-  }
-
-  function _renderYoloSplitsPanel(data) {
-    var panel = document.getElementById('yolo-splits-panel');
-    if (!panel) return;
-    panel.style.display = '';
-
-    var html = '<div class="form-group">';
-    html += '<label class="form-label">Splits to Import</label>';
-    html += '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px">';
-    _yoloDetectedSplits.forEach(function(s) {
-      var checked = _yoloCheckedSplits[s] ? ' checked' : '';
-      var label = s.charAt(0).toUpperCase() + s.slice(1);
-      html += '<label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer">';
-      html += '<input type="checkbox" class="yolo-split-cb" value="' + s + '"' + checked + '> ' + label;
-      html += '</label>';
-    });
-    html += '</div>';
-    html += '<div class="form-help">Each checked split will be imported as a separate dataset.</div>';
-
-    if (data.num_classes) {
-      html += '<div style="margin-top:6px;font-size:10px;color:var(--text-muted)">';
-      html += 'Detected: ' + data.num_classes + ' classes';
-      if (data.class_names && data.class_names.length > 0) {
-        html += ' — ' + data.class_names.slice(0, 5).join(', ');
-        if (data.class_names.length > 5) html += ', …';
-      }
-      html += '</div>';
-    }
-    html += '</div>';
-
-    panel.innerHTML = html;
-
-    // Bind checkboxes
-    panel.querySelectorAll('.yolo-split-cb').forEach(function(cb) {
-      cb.addEventListener('change', function() {
-        _yoloCheckedSplits[cb.value] = cb.checked;
-        _checkImportReady();
-      });
-    });
-  }
-
-  // ── COCO auto-detect splits from annotations folder ────
-  var _cocoDetectedSplits = [];    // e.g. [{split:'train', file:'/.../instances_train2017.json', images_hint:'/.../train2017'}]
-  var _cocoCheckedSplits = {};     // e.g. {train: true, val: true}
-  var _cocoBaseName = '';
-  var _cocoRoot = '';             // what the alias covers: the folder above every split's images
-  var _cocoDetectTimer = null;
-  // As YOLO's: the splits above are read from _cocoDetectPath, and only from it (Bug 19083).
-  // _cocoDetectState is '' (no path), 'reading', 'read' or 'failed'; 'failed' blocks Import so a bad
-  // path can't reach the backend as a raw directory (see _importBlocker).
-  var _cocoDetectPath = '';
-  var _cocoDetectState = '';
-  var _cocoDetectSeq = 0;
-
-  function _setupCocoAutoDetect() {
-    var annInput = document.getElementById('import-annotations_file');
-    if (!annInput) return;
-
-    // Insert splits panel after the image_folder form-group
-    var imgInput = document.getElementById('import-image_folder');
-    var imgGroup = imgInput ? imgInput.closest('.form-group') : null;
-    if (imgGroup) {
-      var panel = document.createElement('div');
-      panel.id = 'coco-splits-panel';
-      panel.style.display = 'none';
-      imgGroup.parentNode.insertBefore(panel, imgGroup.nextSibling);
-    }
-
-    // As YOLO's: after a typing pause, or at once when the path is committed.
-    annInput.addEventListener('input', function() {
-      var path = annInput.value.trim();
-      if (path !== _cocoDetectPath) _cocoResetDetect(path);
-    });
-    annInput.addEventListener('change', function() {
-      if (_cocoDetectTimer) { clearTimeout(_cocoDetectTimer); _cocoDetect(); }
-    });
-  }
-
-  var _cocoAllTypes = [];         // [{type, splits}]
-  var _cocoSelectedType = '';      // e.g. 'instances'
-
-  // A new annotations path, or a new form: the previous path's splits go at once, and Import waits
-  // until this path is read (Bug 19083).
-  function _cocoResetDetect(path) {
-    _cocoDetectPath = path;
-    _cocoDetectSeq++;
-    _cocoDetectState = path ? 'reading' : '';
-    _cocoDetectedSplits = [];
-    _cocoCheckedSplits = {};
-    _cocoAllTypes = [];
-    _cocoSelectedType = '';
-    _cocoBaseName = '';
-    _cocoRoot = '';
-    var panel = document.getElementById('coco-splits-panel');
-    if (panel) { panel.style.display = 'none'; panel.innerHTML = ''; }
-    // Re-show image_folder: a multi-split path hid it (each split brings its own)
-    var imgInput = document.getElementById('import-image_folder');
-    var imgGroup = imgInput ? imgInput.closest('.form-group') : null;
-    if (imgGroup) imgGroup.style.display = '';
-    clearTimeout(_cocoDetectTimer);
-    _cocoDetectTimer = path ? setTimeout(_cocoDetect, 800) : null;
-  }
-
-  function _cocoShowDetectError(message) {
-    _cocoDetectState = 'failed';
-    var panel = document.getElementById('coco-splits-panel');
-    if (panel) {
-      panel.style.display = '';
-      panel.innerHTML = '<div class="form-help" style="color:var(--error)">' + _esc(message) +
-        ' Point at a specific .json file, or a folder containing .json files directly ' +
-        '(e.g. instances_train2017.json), or train/val/test subfolders each with ' +
-        '_annotations.coco.json.</div>';
-    }
-    _checkImportReady();
-  }
-
-  function _cocoDetect() {
-    _cocoDetectTimer = null;
-    var seq = ++_cocoDetectSeq;
-    var trimmed = _cocoDetectPath;
-
-    API.authFetch(computeUrl + '/api/plugins/importer/parse-coco?annotations_dir=' + encodeURIComponent(trimmed))
-      .then(function(r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
-      })
-      .then(function(data) {
-        if (seq !== _cocoDetectSeq) return;  // the path changed while this one was read
-        if (data.error || !data.splits || data.splits.length === 0) {
-          _cocoShowDetectError(data.error || 'No COCO annotations found at this path.');
-          return;
-        }
-        _cocoDetectState = 'read';
-
-        _cocoAllTypes = data.types || [];
-        _cocoSelectedType = data.default_type || '';
-        _cocoBaseName = data.name || '';
-
-        _cocoRoot = data.root || '';
-
-        // For single files or single-type folders, set splits directly
-        if (_cocoAllTypes.length > 0) {
-          _cocoSelectType(_cocoSelectedType);
-        } else {
-          _cocoDetectedSplits = data.splits || [];
-          _cocoCheckedSplits = {};
-          _cocoDetectedSplits.forEach(function(s) { _cocoCheckedSplits[s.split || s.file] = true; });
-        }
-
-        // Auto-fill dataset base name
-        var dsInput = document.getElementById('import-dataset_name');
-        if (dsInput && !dsInput.value.trim() && _cocoBaseName) {
-          dsInput.value = _cocoBaseName;
-        }
-
-        // Auto-fill image folder from hint (single file or first split)
-        var imgInput = document.getElementById('import-image_folder');
-        var imgHint = data.images_hint || (_cocoDetectedSplits[0] && _cocoDetectedSplits[0].images_hint) || '';
-        if (imgInput && !imgInput.value.trim() && imgHint) {
-          imgInput.value = imgHint;
-        }
-        _cocoAliasRoot();
-
-        // Single JSON file — just auto-fill image folder, no splits panel needed
-        var isSingleFile = trimmed.toLowerCase().endsWith('.json');
-        if (isSingleFile) {
-          var panel = document.getElementById('coco-splits-panel');
-          if (panel) panel.style.display = 'none';
-          _checkImportReady();
-          return;
-        }
-
-        _renderCocoSplitsPanel();
-
-        // If multi-split, update labels and hide image_folder
-        if (_cocoDetectedSplits.length > 1) {
-          if (dsInput) {
-            var dsHelp = dsInput.parentNode.querySelector('.form-help');
-            if (dsHelp) dsHelp.textContent = 'Base name — each split is imported as a separate dataset (e.g. coco_train, coco_val).';
-            var dsLabel = dsInput.parentNode.querySelector('.form-label');
-            if (dsLabel) dsLabel.textContent = 'Dataset Base Name';
-          }
-          if (imgInput) {
-            var imgGroup = imgInput.closest('.form-group');
-            if (imgGroup) imgGroup.style.display = 'none';
-          }
-        }
-        _checkImportReady();
-      })
-      .catch(function() {
-        if (seq !== _cocoDetectSeq) return;
-        _cocoShowDetectError('Failed to inspect this path.');
-      });
-  }
-
-  // The alias covers the dataset's root, the common parent of every split's images. The alias card follows
-  // the Images Folder field, which holds one split's folder: it is told that value first, so the root set
-  // after it stays until the person picks another source.
-  function _cocoAliasRoot() {
-    _tlcSyncAliasFromForm('import', 'import-project_name', 'import-image_folder');
-    if (_cocoRoot) _tlcSetAliasRoot('import', _cocoRoot);
-  }
-
-  function _cocoSelectType(typeName) {
-    _cocoSelectedType = typeName;
-    var found = _cocoAllTypes.find(function(t) { return t.type === typeName; });
-    _cocoDetectedSplits = found ? found.splits : [];
-    _cocoCheckedSplits = {};
-    _cocoDetectedSplits.forEach(function(s) { _cocoCheckedSplits[s.split || s.file] = true; });
-  }
-
-  function _renderCocoSplitsPanel() {
-    var panel = document.getElementById('coco-splits-panel');
-    if (!panel) return;
-    panel.style.display = '';
-
-    var html = '';
-
-    // Annotation type selector (only if multiple types)
-    if (_cocoAllTypes.length > 1) {
-      html += '<div class="form-group">';
-      html += '<label class="form-label">Annotation Type</label>';
-      html += '<select id="coco-type-select" class="form-control" style="max-width:240px">';
-      _cocoAllTypes.forEach(function(t) {
-        var sel = t.type === _cocoSelectedType ? ' selected' : '';
-        html += '<option value="' + _esc(t.type) + '"' + sel + '>' + _esc(t.type) + ' (' + t.splits.length + ' split' + (t.splits.length !== 1 ? 's' : '') + ')</option>';
-      });
-      html += '</select>';
-      html += '<div class="form-help">Multiple annotation types found. Select which to import.</div>';
-      html += '</div>';
-    }
-
-    // Split checkboxes
-    html += '<div class="form-group">';
-    html += '<label class="form-label">Splits to Import</label>';
-    html += '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px">';
-    _cocoDetectedSplits.forEach(function(s) {
-      var key = s.split || s.file;
-      var checked = _cocoCheckedSplits[key] ? ' checked' : '';
-      var label = s.split ? s.split.charAt(0).toUpperCase() + s.split.slice(1) : s.file.split('/').pop();
-      html += '<label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer">';
-      html += '<input type="checkbox" class="coco-split-cb" value="' + _esc(key) + '"' + checked + '> ' + _esc(label);
-      html += '</label>';
-    });
-    html += '</div>';
-    html += '<div class="form-help">Each checked split will be imported as a separate dataset.</div>';
-
-    // File details
-    html += '<div style="margin-top:6px;font-size:10px;color:var(--text-muted)">';
-    _cocoDetectedSplits.forEach(function(s) {
-      var name = s.file.split('/').pop();
-      html += '<div>' + _esc(name);
-      if (s.images_hint) html += ' → images/' + _esc(s.images_hint.split('/').pop());
-      html += '</div>';
-    });
-    html += '</div>';
-    html += '</div>';
-
-    panel.innerHTML = html;
-
-    // Bind type selector
-    var typeSel = document.getElementById('coco-type-select');
-    if (typeSel) {
-      typeSel.addEventListener('change', function() {
-        _cocoSelectType(typeSel.value);
-        _renderCocoSplitsPanel();
-        // Update image folder hint
-        var imgInput = document.getElementById('import-image_folder');
-        if (imgInput && _cocoDetectedSplits[0] && _cocoDetectedSplits[0].images_hint) {
-          imgInput.value = _cocoDetectedSplits[0].images_hint;
-        }
-        _cocoAliasRoot();
-        _checkImportReady();
-      });
-    }
-
-    // Bind checkboxes
-    panel.querySelectorAll('.coco-split-cb').forEach(function(cb) {
-      cb.addEventListener('change', function() {
-        _cocoCheckedSplits[cb.value] = cb.checked;
-        _checkImportReady();
-      });
-    });
-  }
-
-  function executeImport(fmt) {
-    if (_importBlocker()) { _checkImportReady(); return; }
-    var submitBtn = document.getElementById('import-submit-btn');
-    var spinner = document.getElementById('import-spinner');
-    var status = document.getElementById('import-status');
-    var progressEl = document.getElementById('import-progress');
-    var progressBar = document.getElementById('import-progress-bar');
-    var progressLabel = document.getElementById('import-progress-label');
-    var progressTime = document.getElementById('import-progress-time');
-
-    var formData = { format: fmt.name };
-    var fields = fmt.form_fields || [];
-    for (var i = 0; i < fields.length; i++) {
-      var el = document.getElementById('import-' + fields[i].id);
-      if (el) formData[fields[i].id] = el.value;
-    }
-
-    var aliasError = _tlcAliasLocationError('import');
-    if (aliasError) { showResult({success:false, message:aliasError}); return; }
-    // Include alias settings
-    var alias = _tlcGetAliasValues('import');
-    formData.alias_enabled = alias.alias_enabled ? 'true' : 'false';
-    formData.alias_token = alias.alias_token;
-    formData.alias_folder = alias.alias_folder;
-    formData.project_root_url = _tlcGetProjectRoot('import');
-
-    // YOLO multi-split: build queue of split imports
-    if (fmt.name === 'yolo' && _yoloDetectedSplits.length > 0) {
-      var splits = _yoloDetectedSplits.filter(function(s) { return _yoloCheckedSplits[s]; });
-      if (splits.length === 0) {
-        showResult({ success: false, message: 'Please select at least one split to import.' });
-        return;
-      }
-      var baseName = (formData.dataset_name || '').trim();
-      if (!baseName) {
-        showResult({ success: false, message: 'Dataset Base Name is required.' });
-        return;
-      }
-      // Skip split-specific validation for dataset_name since we'll set it per split
-      var baseErrors = [];
-      for (var k = 0; k < fields.length; k++) {
-        if (fields[k].id === 'split' || fields[k].id === 'dataset_name') continue;
-        if (fields[k].required && !(formData[fields[k].id] || '').trim()) {
-          baseErrors.push(fields[k].label + ' is required.');
-        }
-      }
-      if (baseErrors.length) {
-        showResult({ success: false, message: baseErrors.join(' ') });
-        return;
-      }
-      _executeYoloMultiSplit(fmt, formData, splits, baseName);
-      return;
-    }
-
-    // COCO multi-split: build queue from detected splits (also handles single split from folder)
-    if (fmt.name === 'coco' && _cocoDetectedSplits.length > 0) {
-      var cocoSplits = _cocoDetectedSplits.filter(function(s) { return _cocoCheckedSplits[s.split || s.file]; });
-      if (cocoSplits.length === 0) {
-        showResult({ success: false, message: 'Please select at least one split to import.' });
-        return;
-      }
-      var cocoBaseName = (formData.dataset_name || '').trim();
-      if (!cocoBaseName) {
-        showResult({ success: false, message: 'Dataset Base Name is required.' });
-        return;
-      }
-      var cocoErrors = [];
-      for (var k = 0; k < fields.length; k++) {
-        if (fields[k].id === 'dataset_name' || fields[k].id === 'annotations_file' || fields[k].id === 'image_folder') continue;
-        if (fields[k].required && !(formData[fields[k].id] || '').trim()) {
-          cocoErrors.push(fields[k].label + ' is required.');
-        }
-      }
-      if (cocoErrors.length) {
-        showResult({ success: false, message: cocoErrors.join(' ') });
-        return;
-      }
-      _executeCocoMultiSplit(fmt, formData, cocoSplits, cocoBaseName);
-      return;
-    }
-
-    var errors = [];
-    for (var k = 0; k < fields.length; k++) {
-      if (fields[k].required && !(formData[fields[k].id] || '').trim()) {
-        errors.push(fields[k].label + ' is required.');
-      }
-    }
-    if (errors.length) {
-      showResult({ success: false, message: errors.join(' ') });
-      return;
-    }
-
-    // Clear previous result
-    var resultEl = document.getElementById('import-result');
-    if (resultEl) resultEl.innerHTML = '';
-
-    _runSingleImport(formData, fmt);
-  }
-
-  function _fmtElapsed(s) {
-    if (s < 60) return Math.round(s) + 's';
-    return Math.floor(s / 60) + 'm ' + Math.round(s % 60) + 's';
-  }
-
-  // ── Generic job-channel driven import (window.PluginJobs) ──────────────
-  // The importer emits NO bespoke events; it drives the wizard purely from the
-  // generic job_update channel. Rebuild the rich result from the generic payload
-  // (run_url -> table link, metrics -> details) + the form we submitted
-  // (format/split/names are known client-side, so nothing importer-specific
-  // needs to ride the generic channel). The separate frontend's generic Queue &
-  // Progress panel consumes the same job_update for cross-navigation visibility.
-  // Why a job failed, or '' when it says nothing. The text rides `error`; older hosts put it on
-  // `subtitle`. A run the host refused before it started arrives as a bare `{error}`.
-  function _jobError(job) {
-    return (job && (job.error || job.subtitle || (job.progress && job.progress.label))) || '';
-  }
-
-  function _resultFromJob(job, fd) {
-    fd = fd || {};
-    var metrics = {};
-    (job.metrics || []).forEach(function(m) { metrics[m.label] = m.value; });
-    return {
-      success: job.status === 'completed',
-      message: job.subtitle || (job.progress && job.progress.label) || 'Import complete.',
-      table_url: job.run_url || null,
-      project_name: fd.project_name || metrics.project || '',
-      dataset_name: fd.dataset_name || metrics.dataset || '',
-      format: fd.format || '',
-      split: fd.split || '',
-      details: (metrics.rows != null) ? { row_count: metrics.rows } : null,
-    };
-  }
-
-  // The source fields the manifest declares as data inputs. The host may rewrite them for one run
-  // (a copy on a GPU node, or a path named there); the echo tells the import where the data was
-  // picked, so the persisted alias keeps pointing there while the run reads the copy.
-  var _SOURCE_FIELDS = ['dataset_yaml', 'annotations_file', 'image_folder', 'folder_path', 'csv_path'];
-  function _withSourceEcho(fd) {
-    var out = {}, echo = {};
-    for (var k in fd) out[k] = fd[k];
-    _SOURCE_FIELDS.forEach(function(key) { if (key in fd) echo[key] = fd[key]; });
-    out.submitted_sources = echo;
-    return out;
-  }
-
-  function _runSingleImport(formData, fmt) {
-    var submitBtn = document.getElementById('import-submit-btn');
-    var spinner = document.getElementById('import-spinner');
-    var status = document.getElementById('import-status');
-    var progressEl = document.getElementById('import-progress');
-    var progressBar = document.getElementById('import-progress-bar');
-    var progressLabel = document.getElementById('import-progress-label');
-    var progressTime = document.getElementById('import-progress-time');
-
-    submitBtn.dataset.busy = '1';
-    _checkImportReady();
-    spinner.style.display = 'inline-block';
-    status.style.display = 'inline';
-    progressEl.style.display = 'block';
-    progressBar.style.width = '0%';
-    progressLabel.textContent = 'Submitting import job...';
-    progressTime.textContent = '';
-
-    // Indeterminate pulse — imports report percent=-1 (no step granularity).
-    var pulsePos = 0;
-    var pulseTimer = setInterval(function() {
-      pulsePos = (pulsePos + 2) % 100;
-      progressBar.style.width = Math.min(80, pulsePos) + '%';
-    }, 200);
-
-    function _reset() {
-      clearInterval(pulseTimer);
-      delete submitBtn.dataset.busy;
-      _checkImportReady();
-      spinner.style.display = 'none';
-      status.style.display = 'none';
-    }
-
-    PluginJobs.run('importer', _withSourceEcho(formData), {
-      onUpdate: function(job) {
-        if (job.status === 'running') progressLabel.textContent = job.subtitle || ('Importing ' + fmt.display_name + '...');
-        var t = job.progress && job.progress.timing;
-        if (t && t.elapsed_s != null) progressTime.textContent = _fmtElapsed(t.elapsed_s);
-      },
-      onDone: function(job) {
-        clearInterval(pulseTimer);
-        if (progressBar) progressBar.style.width = '100%';
-        setTimeout(function() {
-          progressEl.style.display = 'none';
-          _reset();
-          if (job.status === 'cancelled') { showResult({ success: false, message: 'Import cancelled.' }); return; }
-          showResult(_resultFromJob(job, formData));
-        }, 400);
-      },
-      onError: function(job) {
-        progressEl.style.display = 'none';
-        _reset();
-        showResult({ success: false, message: _jobError(job) || 'Import failed' });
-      },
-    });
-  }
-
-  // Render the per-split queue panel from local state (status comes from job_update).
-  function _renderImportQueue(states) {
-    var container = document.getElementById('import-queue-panel');
-    if (!container) return;
-    var html = '';
-    states.forEach(function(st) {
-      var s = st.status;
-      var badge = s === 'running' ? '<span class="badge badge-status-running">running</span>'
-        : s === 'completed' ? '<span class="badge badge-status-completed">completed</span>'
-        : (s === 'failed' || s === 'cancelled') ? '<span class="badge badge-status-failed">' + s + '</span>'
-        : '<span class="badge badge-status-queued">queued</span>';
-      html += '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border-light)">';
-      html += '<span style="font-size:13px;font-weight:500;color:var(--text);flex:1">Import ' + _esc(st.label || '') + '</span>';
-      html += badge + '</div>';
-      if (s === 'running') {
-        html += '<div class="plugin-progress-wrap" style="margin:4px 0 8px"><div class="plugin-progress-bar indeterminate" style="width:30%"></div></div>';
-      }
-    });
-    container.innerHTML = html;
-    container.style.display = html ? '' : 'none';
-  }
-
-  // Run N split imports; the host CpuQueue serializes them one at a time. Renders
-  // the queue panel live (from job_update) and shows a combined result at the end.
-  function _runMultiImport(splitJobs) {
-    var submitBtn = document.getElementById('import-submit-btn');
-    var spinner = document.getElementById('import-spinner');
-    var status = document.getElementById('import-status');
-    var progressEl = document.getElementById('import-progress');
-    var resultEl = document.getElementById('import-result');
-    if (resultEl) resultEl.innerHTML = '';
-
-    submitBtn.dataset.busy = '1';
-    _checkImportReady();
-    spinner.style.display = 'inline-block';
-    status.style.display = 'inline';
-    status.textContent = splitJobs.length + ' split(s) queued — safe to navigate away';
-    progressEl.style.display = 'none';
-
-    var states = splitJobs.map(function(sj) { return { label: sj.label, status: 'queued' }; });
-    // Every split's table, not only the one that finished last: with just lastResult the other tables
-    // had no link at all, and "Imported: train, val" offered a single pair of buttons pointing at
-    // whichever happened to land second (Paul, 2026-09-08).
-    // Each failed split keeps its job's reason, so the result says why and not only which.
-    var completed = [], failures = [], cancelled = [], landedTables = [], lastResult = null;
-    var remaining = splitJobs.length;
-    _renderImportQueue(states);
-
-    function _settle() {
-      remaining--;
-      if (remaining > 0) return;
-      spinner.style.display = 'none';
-      status.style.display = 'none';
-      delete submitBtn.dataset.busy;
-      _checkImportReady();
-      var outcome = [];
-      if (completed.length) outcome.push('Imported: ' + completed.join(', '));
-      if (failures.length) outcome.push('Failed: ' + failures.map(function(f) { return f.label; }).join(', '));
-      if (cancelled.length) outcome.push('Cancelled: ' + cancelled.join(', '));
-      showResult({
-        success: failures.length === 0 && cancelled.length === 0,
-        message: outcome.join('. '),
-        failures: failures,
-        tables: landedTables,
-        table_url: lastResult ? lastResult.table_url : null,
-        project_name: lastResult ? lastResult.project_name : null,
-        dataset_name: lastResult ? lastResult.dataset_name : null,
-        format: lastResult ? lastResult.format : '',
-      });
-    }
-
-    splitJobs.forEach(function(sj, i) {
-      PluginJobs.run('importer', _withSourceEcho(sj.formData), {
-        onUpdate: function(job) { states[i].status = job.status; _renderImportQueue(states); },
-        onDone: function(job) {
-          if (job.status === 'completed') {
-            completed.push(sj.label);
-            lastResult = _resultFromJob(job, sj.formData);
-            if (lastResult && lastResult.table_url) {
-              landedTables.push({
-                label: sj.label, project_name: lastResult.project_name,
-                dataset_name: lastResult.dataset_name, table_url: lastResult.table_url,
-              });
-            }
-          }
-          else if (job.status === 'cancelled') { cancelled.push(sj.label); }
-          else { failures.push({ label: sj.label, reason: _jobError(job) }); }
-          states[i].status = job.status; _renderImportQueue(states); _settle();
-        },
-        onError: function(job) {
-          failures.push({ label: sj.label, reason: _jobError(job) });
-          states[i].status = 'failed'; _renderImportQueue(states); _settle();
-        },
-      });
-    });
-  }
-
-  // ── Seed from the host's job list on mount ─────────────────────────────
-  // The fragment is torn down on navigation and job_update is live-only, so an import
-  // started before this mount (a long YOLO/COCO import, a queued multi-split batch)
-  // would otherwise show nothing but the empty format grid. Ask the host for this
-  // plugin's queued/running jobs and render a compact running state that keeps
-  // tracking them. The host serializes imports, so a new one can still be set up
-  // below — it queues behind these.
-  function _seedFromHost() {
-    if (typeof PluginJobs === 'undefined' || !PluginJobs.list) return;
-    PluginJobs.list('importer')
-      .then(function(jobs) {
-        var live = jobs.filter(function(j) { return j.status === 'queued' || j.status === 'running'; });
-        if (live.length) _renderRunningNotice(live);
-      })
-      .catch(function() {});
-  }
-
-  function _renderRunningNotice(jobs) {
-    var el = document.getElementById('import-running-notice');
-    if (!el) return;
-    var latest = {};
-    jobs.forEach(function(j) { latest[j.id] = j; });
-
-    function _draw() {
-      var all = jobs.map(function(j) { return latest[j.id]; });
-      var live = all.filter(function(j) { return j.status === 'queued' || j.status === 'running'; }).length;
-      var heading = live === 0 ? 'Your imports have finished'
-        : live === 1 ? 'An import is running'
-        : live + ' imports are queued or running';
-      var html = '<span class="alert-icon">' + (live ? '⟳' : '✓') + '</span><div style="flex:1">';
-      html += '<div><strong>' + heading + '</strong> — <a href="/queue">watch in the Queue</a></div>';
-      all.forEach(function(j) {
-        var s = j.status;
-        var badge = s === 'running' ? '<span class="badge badge-status-running">running</span>'
-          : s === 'completed' ? '<span class="badge badge-status-completed">completed</span>'
-          : (s === 'failed' || s === 'cancelled') ? '<span class="badge badge-status-failed">' + s + '</span>'
-          : '<span class="badge badge-status-queued">queued</span>';
-        var detail = s === 'failed' ? (j.error || j.subtitle || '') : ((j.progress && j.progress.label) || j.subtitle || '');
-        html += '<div style="display:flex;align-items:center;gap:10px;padding:4px 0;font-size:12px">';
-        html += '<span style="flex:1">' + _esc(j.title || 'Import') +
-                (detail ? ' <span style="color:var(--text-muted)">— ' + _esc(detail) + '</span>' : '') + '</span>';
-        html += badge;
-        if (s === 'completed' && j.run_url) {
-          var r = _resultFromJob(j);
-          // The shared ending for a landed table (_tlcTableLandedHtml): the Datasets tab with this
-          // table selected, and the Dashboard. Secondary here — it is one row in a list.
-          html += ' ' + _tlcTableLandedHtml(r.project_name, r.dataset_name, r.table_url, { primary: false });
-        }
-        html += '</div>';
-      });
-      el.innerHTML = html + '</div>';
-      el.style.display = '';
-    }
-
-    _draw();
-    jobs.forEach(function(j) {
-      // track() fires onUpdate for every update, terminal ones included.
-      PluginJobs.track('/importer', j.id, { onUpdate: function(u) { latest[j.id] = u; _draw(); } });
-    });
-  }
-
-  function showResult(data) {
-    var el = document.getElementById('import-result');
-    if (!el) return;
-
-    var html = '';
-
-    // Why each split of a multi-split import failed: one line when they all failed alike, one row
-    // per split otherwise.
-    var failures = data.failures || [];
-    var reasons = failures.map(function(f) { return f.reason || 'No reason was given.'; });
-    if (failures.length) {
-      html += '<div style="margin-top:6px;font-size:12px;line-height:1.5">';
-      if (reasons.every(function(r) { return r === reasons[0]; })) {
-        html += _esc(reasons[0]);
-      } else {
-        failures.forEach(function(f, i) {
-          html += '<div><strong>' + _esc(f.label) + ':</strong> ' + _esc(reasons[i]) + '</div>';
-        });
-      }
-      html += '</div>';
-    }
-
-    // Error guidance for "already exists" issues
-    var failureText = [data.message || ''].concat(reasons).join(' ').toLowerCase();
-    if (!data.success && failureText.indexOf('already exists') !== -1) {
-      html += '<div style="margin-top:8px;font-size:11px;color:var(--text-secondary);line-height:1.6">';
-      html += '<strong>Possible fix:</strong><br>';
-      html += '&bull; Change the dataset name or table name to something different<br>';
-      html += '&bull; Delete the existing table/dataset from the project first<br>';
-      html += '&bull; Use a different project name';
-      html += '</div>';
-    }
-
-    // Every table this import wrote, one row each. A multi-split COCO import used to report only the
-    // split that happened to finish last, so the other table had no link at all (Paul, 2026-09-08).
-    var landed = (data.tables && data.tables.length)
-      ? data.tables
-      : (data.table_url ? [{ label: '', project_name: data.project_name,
-                             dataset_name: data.dataset_name, table_url: data.table_url }] : []);
-    // A split that landed keeps its links when another split failed.
-    if (landed.length) {
-      // One ending for every format (_tlcTableLandedHtml): Open in Project — straight to the Datasets
-      // tab with that table selected — and Open in Dashboard. No Export: the person has just imported
-      // this, and offering to send it back out is noise at that moment.
-      landed.forEach(function(t) {
-        html += '<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">';
-        if (landed.length > 1 && t.label) {
-          html += '<span style="min-width:64px;font-weight:600;font-size:12px">' + _esc(t.label) + '</span>';
-        }
-        html += _tlcTableLandedHtml(t.project_name, t.dataset_name, t.table_url);
-        html += '</div>';
-      });
-    }
-
-    if (data.success && landed.length) {
-      // "Import Next Split" button for YOLO — its own row, below the tables that just landed.
-      if (data.format === 'yolo' && data.split) {
-        var _splits = ['train', 'val', 'test'];
-        var _curIdx = _splits.indexOf(data.split);
-        if (_curIdx >= 0 && _curIdx < _splits.length - 1) {
-          var _nextSplit = _splits[_curIdx + 1];
-          var _curDs = data.dataset_name || '';
-          var _nextDs = _curDs.replace(new RegExp('_?' + data.split + '$'), '') + '_' + _nextSplit;
-          html += '<div style="margin-top:8px">';
-          html += '<button type="button" class="btn btn-primary btn-sm" id="import-next-split-btn"' +
-                  ' data-next-split="' + _nextSplit + '" data-next-ds="' + _esc(_nextDs) + '">' +
-                  'Import ' + _nextSplit.charAt(0).toUpperCase() + _nextSplit.slice(1) + ' Split &rarr;</button>';
-          html += '</div>';
-        }
-      }
-
-      // Multi-split guidance
-      if (data.format === 'yolo') {
-        html += '<div style="margin-top:8px;font-size:11px;color:var(--text-muted);line-height:1.5">';
-        html += 'Tip: Import each split (train, val, test) as a separate dataset for best results with 3LC.';
-        html += '</div>';
-      }
-    }
-
-    if (API.showResult) {
-      API.showResult(el, data, { extra: html });
-    } else {
-      // Frontends without the shared result box: the message, its guidance and links.
-      el.innerHTML = '<div class="alert ' + (data.success ? 'alert-success' : 'alert-error') + '"><div><strong>' +
-        _esc(data.message) + '</strong>' + html + '</div></div>';
-    }
-
-    // Bind "Import Next Split" click
-    var nextBtn = document.getElementById('import-next-split-btn');
-    if (nextBtn) {
-      nextBtn.addEventListener('click', function() {
-        var nextSplit = nextBtn.getAttribute('data-next-split');
-        var nextDs = nextBtn.getAttribute('data-next-ds');
-        var splitSelect = document.getElementById('import-split');
-        if (splitSelect) splitSelect.value = nextSplit;
-        var dsInput = document.getElementById('import-dataset_name');
-        if (dsInput) dsInput.value = nextDs;
-        var tableInput = document.getElementById('import-table_name');
-        if (tableInput) tableInput.value = 'initial';
-        _checkImportReady();
-        // Clear result and scroll to form
-        el.innerHTML = '';
-        var formArea = document.getElementById('import-form-area');
-        if (formArea) formArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-    }
-  }
-
-  // ── YOLO multi-split import (one /run per split; host CpuQueue serializes) ──
-  function _executeYoloMultiSplit(fmt, baseFormData, splits, baseName) {
-    var splitJobs = splits.map(function(splitName) {
-      var fd = {};
-      for (var k in baseFormData) fd[k] = baseFormData[k];
-      fd.split = splitName;
-      fd.dataset_name = baseName + '_' + splitName;
-      return { label: splitName, formData: fd };
-    });
-    _runMultiImport(splitJobs);
-  }
-
-  // ── COCO multi-split import (one /run per split; host CpuQueue serializes) ──
-  function _executeCocoMultiSplit(fmt, baseFormData, cocoSplits, baseName) {
-    var splitJobs = cocoSplits.map(function(s) {
-      var fd = {};
-      for (var k in baseFormData) fd[k] = baseFormData[k];
-      fd.annotations_file = s.file;
-      fd.dataset_name = s.split ? baseName + '_' + s.split : baseName;
-      if (s.images_hint) fd.image_folder = s.images_hint;
-      return { label: s.split || 'default', formData: fd };
-    });
-    _runMultiImport(splitJobs);
-  }
-
-  // ══════════════════════════════════════════════════════════
-  // CSV / EXCEL WIZARD
-  // ══════════════════════════════════════════════════════════
-
   function csvReset() {
-    _csvSessionId = '';
+    csvSession.value = '';
     _csvColumns = [];
     _csvPreview = [];
     _csvHeaders = [];
     _csvTotalRows = 0;
     _csvSelected = {};
     _csvColConfig = {};
-    _csvMode = 'create_new';
-    var csvLoc = document.getElementById('csv-project-location');
-    if (csvLoc && !csvLoc.innerHTML) { csvLoc.innerHTML = _tlcProjectLocationHtml('csv'); _tlcBindProjectLocation('csv', 'importer'); }
+    csvSetMode('create_new');
+    var csvLoc = byId('importer-csv-location');
+    if (!csvLoc.innerHTML) {
+      csvLoc.innerHTML = _tlcProjectLocationHtml('importer-csv');
+      byId('importer-csv-project-root').setAttribute('autocomplete', 'off');
+      _tlcBindProjectLocation('importer-csv', 'importer');
+    }
     csvGoStep(1);
-    document.getElementById('csv-file-info').style.display = 'none';
-    document.getElementById('csv-preview-area').style.display = 'none';
-    document.getElementById('csv-result').innerHTML = '';
-    // Pre-fill from URL params
-    if (prefillProject) document.getElementById('csv-project').value = prefillProject;
-    if (prefillTableUrl) document.getElementById('csv-extend-url').value = prefillTableUrl;
+    byId('importer-csv-file-info').style.display = 'none';
+    byId('importer-csv-preview-area').style.display = 'none';
+    csvShowResult(null);
+    // The project and the table the page was opened for.
+    var project = (API.context && API.context.projectName) || params.get('project') || '';
+    var table = params.get('url') || params.get('table') || '';
+    if (project) byId('importer-csv-project').value = project;
+    if (table) byId('importer-csv-extend-url').value = table;
     _csvGate();
   }
 
-  // ── What the wizard's buttons wait for (PBI 19074) ──
+  function csvSetMode(mode) {
+    csvMode.value = mode;
+    each(wizard.querySelectorAll('.importer-csv-mode-btn'), function(b) {
+      b.classList.toggle('active', b.getAttribute('data-mode') === mode);
+    });
+    byId('importer-csv-mode-create').style.display = mode === 'create_new' ? '' : 'none';
+    byId('importer-csv-mode-extend').style.display = mode === 'extend_existing' ? '' : 'none';
+  }
+
+  // ── What the wizard's buttons wait for ──
   function _csvTicked() {
-    return _csvColumns.filter(function(col) { return _csvSelected[col.index]; }).length;
+    return _csvColumns.filter(function(col) { return _csvSelected[col.index]; });
+  }
+
+  // The ticked columns as the import takes them.
+  function _csvSelectedColumns() {
+    return _csvTicked().map(function(col) {
+      var cfg = _csvColConfig[col.index];
+      return {index: col.index, name: col.name, type: cfg.type, categorical: cfg.categorical || false,
+              labels: cfg.labels || {}};
+    });
   }
 
   // Why the final Import cannot run yet, as what to do; '' when it can.
@@ -1546,48 +727,48 @@
     var label = ' to enable Import.';
     if (_csvImporting) return 'Wait for the import to finish' + label;
     // The uploaded file is held by the worker on this computer, where /csv/parse ran; a GPU node never sees it.
-    var runTarget = (window.PLUGIN_API && typeof PLUGIN_API.getRunTarget === 'function')
-      ? PLUGIN_API.getRunTarget() : null;
+    var runTarget = typeof API.getRunTarget === 'function' ? API.getRunTarget() : null;
     if (runTarget && runTarget.target === 'node') {
       return 'Set Run on to this computer' + label.slice(0, -1) + ': a CSV import runs where the file was uploaded.';
     }
-    if (!_csvSessionId) return 'Upload a file (step 1)' + label;
-    if (!_csvTicked()) return 'Tick at least one column (step 2)' + label;
-    if (_csvMode === 'create_new') {
-      if (!document.getElementById('csv-project').value.trim()) return 'Enter a project name' + label;
-      if (!document.getElementById('csv-dataset').value.trim()) return 'Enter a dataset name' + label;
-      if (_tlcAliasLocationError('csv')) {
+    if (!csvSession.value) return 'Upload a file (step 1)' + label;
+    if (!_csvTicked().length) return 'Tick at least one column (step 2)' + label;
+    if (csvMode.value === 'create_new') {
+      if (!byId('importer-csv-project').value.trim()) return 'Enter a project name' + label;
+      if (!byId('importer-csv-dataset').value.trim()) return 'Enter a dataset name' + label;
+      if (_tlcAliasLocationError('importer-csv')) {
         return 'Choose a local project location, or select the data from the bucket,' + label;
       }
-    } else if (!document.getElementById('csv-extend-url').value.trim()) {
+    } else if (!byId('importer-csv-extend-url').value.trim()) {
       return 'Enter the source table URL' + label;
     }
     return '';
   }
 
   function _csvSetGate(btnId, whyId, reason, busy) {
-    var btn = document.getElementById(btnId);
+    var btn = byId(btnId);
     btn.disabled = !!busy || !!reason;
     btn.title = reason;
-    if (whyId) document.getElementById(whyId).textContent = reason;
+    if (whyId) byId(whyId).textContent = reason;
   }
 
   // The wizard's Next (step 2) and Import (step 3), each with its reason in its tooltip and on the line
   // under it; Select All and Deselect All, disabled while they would change nothing, say so in theirs.
   function _csvGate() {
-    var ticked = _csvTicked();
-    _csvSetGate('csv-next-2', 'csv-next-2-why',
+    var ticked = _csvTicked().length;
+    csvChosen.value = JSON.stringify(_csvSelectedColumns());
+    _csvSetGate('importer-csv-next-2', 'importer-csv-next-2-why',
       ticked ? '' : 'Tick at least one column to enable Next: Output & Execute.');
-    _csvSetGate('csv-sel-all', null, !_csvColumns.length ? 'Nothing to select: no column is listed.'
+    _csvSetGate('importer-csv-sel-all', null, !_csvColumns.length ? 'Nothing to select: no column is listed.'
       : ticked === _csvColumns.length ? 'Nothing to select: every column is already ticked.' : '');
-    _csvSetGate('csv-desel-all', null, ticked ? '' : 'Nothing to deselect: no column is ticked.');
-    _csvSetGate('csv-execute-btn', 'csv-execute-why', _csvImportBlocker(), _csvImporting);
+    _csvSetGate('importer-csv-desel-all', null, ticked ? '' : 'Nothing to deselect: no column is ticked.');
+    _csvSetGate('importer-csv-execute-btn', 'importer-csv-execute-why', _csvImportBlocker(), _csvImporting);
   }
 
   function csvGoStep(step) {
-    document.querySelectorAll('.csv-step').forEach(function(el) { el.classList.remove('active'); });
-    document.getElementById('csv-step-' + step).classList.add('active');
-    document.querySelectorAll('.csv-step-pill').forEach(function(el) {
+    each(wizard.querySelectorAll('.importer-csv-step'), function(el) { el.classList.remove('active'); });
+    byId('importer-csv-step-' + step).classList.add('active');
+    each(wizard.querySelectorAll('.importer-csv-step-pill'), function(el) {
       var s = parseInt(el.getAttribute('data-step'));
       el.classList.toggle('active', s === step);
       el.classList.toggle('done', s < step);
@@ -1598,8 +779,8 @@
   }
 
   // ── File upload ─────────────────────────────────────
-  var csvDropZone = document.getElementById('csv-drop-zone');
-  var csvFileInput = document.getElementById('csv-file-input');
+  var csvDropZone = byId('importer-csv-drop-zone');
+  var csvFileInput = byId('importer-csv-file-input');
 
   csvDropZone.addEventListener('click', function() { csvFileInput.click(); });
   csvDropZone.addEventListener('dragover', function(e) { e.preventDefault(); csvDropZone.classList.add('dragging'); });
@@ -1613,10 +794,10 @@
   });
 
   function csvUploadFile(file) {
-    var info = document.getElementById('csv-file-info');
+    var info = byId('importer-csv-file-info');
     info.style.display = '';
     info.textContent = 'Uploading ' + file.name + '...';
-    document.getElementById('csv-preview-area').style.display = 'none';
+    byId('importer-csv-preview-area').style.display = 'none';
 
     var formData = new FormData();
     formData.append('data', file);
@@ -1631,7 +812,7 @@
         info.textContent = 'Error: ' + result.error;
         return;
       }
-      _csvSessionId = result.session_id;
+      csvSession.value = result.session_id;
       _csvColumns = result.columns || [];
       _csvPreview = result.preview || [];
       _csvHeaders = result.headers || [];
@@ -1639,7 +820,7 @@
 
       info.textContent = file.name + ' — ' + _csvTotalRows + ' rows, ' + _csvColumns.length + ' columns';
       csvRenderPreview();
-      document.getElementById('csv-preview-area').style.display = '';
+      byId('importer-csv-preview-area').style.display = '';
     })
     .catch(function(err) {
       info.textContent = 'Upload failed: ' + err;
@@ -1647,52 +828,41 @@
   }
 
   function csvRenderPreview() {
-    var html = '<table class="csv-preview-table"><thead><tr>';
-    _csvHeaders.forEach(function(h) { html += '<th>' + _esc(h) + '</th>'; });
+    var html = '<table class="importer-csv-preview-table"><thead><tr>';
+    _csvHeaders.forEach(function(h) { html += '<th>' + esc(h) + '</th>'; });
     html += '</tr></thead><tbody>';
     _csvPreview.forEach(function(row) {
       html += '<tr>';
-      row.forEach(function(v) { html += '<td title="' + _esc(v) + '">' + _esc(v) + '</td>'; });
+      row.forEach(function(v) { html += '<td title="' + esc(v) + '">' + esc(v) + '</td>'; });
       html += '</tr>';
     });
     html += '</tbody></table>';
-    document.getElementById('csv-preview-wrap').innerHTML = html;
-    document.getElementById('csv-row-count').textContent = '(' + _csvTotalRows + ' rows, showing first ' + _csvPreview.length + ')';
+    byId('importer-csv-preview-wrap').innerHTML = html;
+    byId('importer-csv-row-count').textContent = '(' + _csvTotalRows + ' rows, showing first ' + _csvPreview.length + ')';
   }
 
   // ── Step navigation buttons ─────────────────────────
-  document.getElementById('csv-next-1').addEventListener('click', function() { csvGoStep(2); });
-  document.getElementById('csv-cancel-1').addEventListener('click', function() {
-    selectedFormat = null;
-    document.getElementById('csv-wizard-area').style.display = 'none';
-    document.getElementById('import-form-area').style.display = '';
-    renderFormatGrid();
-    renderForm();
-  });
-  document.getElementById('csv-back-2').addEventListener('click', function() { csvGoStep(1); });
-  document.getElementById('csv-next-2').addEventListener('click', function() {
-    if (!_csvTicked()) { _csvGate(); return; }
+  byId('importer-csv-next-1').addEventListener('click', function() { csvGoStep(2); });
+  byId('importer-csv-cancel-1').addEventListener('click', function() { chooseFormat(''); });
+  byId('importer-csv-back-2').addEventListener('click', function() { csvGoStep(1); });
+  byId('importer-csv-next-2').addEventListener('click', function() {
+    if (!_csvTicked().length) { _csvGate(); return; }
     csvGoStep(3);
   });
-  document.getElementById('csv-back-3').addEventListener('click', function() { csvGoStep(2); });
-  document.getElementById('csv-sel-all').addEventListener('click', function() {
+  byId('importer-csv-back-3').addEventListener('click', function() { csvGoStep(2); });
+  byId('importer-csv-sel-all').addEventListener('click', function() {
     _csvColumns.forEach(function(col) { _csvSelected[col.index] = true; });
     csvRenderColumns();
   });
-  document.getElementById('csv-desel-all').addEventListener('click', function() {
+  byId('importer-csv-desel-all').addEventListener('click', function() {
     _csvColumns.forEach(function(col) { _csvSelected[col.index] = false; });
     csvRenderColumns();
   });
 
   // ── Mode toggle ─────────────────────────────────────
-  document.querySelectorAll('.csv-mode-btn').forEach(function(btn) {
+  each(wizard.querySelectorAll('.importer-csv-mode-btn'), function(btn) {
     btn.addEventListener('click', function() {
-      _csvMode = btn.getAttribute('data-mode');
-      document.querySelectorAll('.csv-mode-btn').forEach(function(b) {
-        b.classList.toggle('active', b.getAttribute('data-mode') === _csvMode);
-      });
-      document.getElementById('csv-mode-create').style.display = _csvMode === 'create_new' ? '' : 'none';
-      document.getElementById('csv-mode-extend').style.display = _csvMode === 'extend_existing' ? '' : 'none';
+      csvSetMode(btn.getAttribute('data-mode'));
       _csvGate();
     });
   });
@@ -1705,18 +875,18 @@
       var cfg = _csvColConfig[col.index] || { type: col.inferred_type, categorical: false, labels: {} };
       _csvColConfig[col.index] = cfg;
 
-      html += '<div class="csv-col-card ' + (sel ? 'selected' : '') + '">';
+      html += '<div class="importer-csv-col-card ' + (sel ? 'selected' : '') + '">';
       html += '<input type="checkbox" ' + (sel ? 'checked' : '') + ' data-col-toggle="' + col.index + '">';
-      html += '<div style="flex:1;min-width:0">';
-      html += '<div class="col-header">';
-      html += '<span class="col-name">' + _esc(col.name) + '</span>';
-      html += '<span class="col-type-badge">' + _esc(col.inferred_type) + '</span>';
-      html += '<span style="font-size:10px;color:var(--text-muted)">' + col.unique_count + ' unique</span>';
+      html += '<div class="importer-csv-col-body">';
+      html += '<div class="importer-csv-col-header">';
+      html += '<span class="importer-csv-col-name">' + esc(col.name) + '</span>';
+      html += '<span class="importer-csv-col-type">' + esc(col.inferred_type) + '</span>';
+      html += '<span class="importer-csv-small">' + col.unique_count + ' unique</span>';
       html += '</div>';
-      html += '<div class="col-sample">' + col.sample_values.map(_esc).join(', ') + '</div>';
+      html += '<div class="importer-csv-col-sample">' + col.sample_values.map(esc).join(', ') + '</div>';
 
       if (sel) {
-        html += '<div class="csv-col-config">';
+        html += '<div class="importer-csv-col-config">';
         // Type selector — includes image_url
         html += '<label>Type: <select data-col-type="' + col.index + '">';
         ['string', 'int', 'float', 'image_url'].forEach(function(t) {
@@ -1735,22 +905,22 @@
         if (cfg.categorical && cfg.type === 'int') {
           var intVals = col.unique_values.filter(function(v) { return !isNaN(parseInt(v)); }).map(function(v) { return parseInt(v); });
           intVals.sort(function(a,b) { return a - b; });
-          html += '<div class="csv-labels-grid">';
-          html += '<div style="font-weight:600">Value</div><div style="font-weight:600">Label</div>';
+          html += '<div class="importer-csv-labels-grid">';
+          html += '<div class="importer-csv-labels-head">Value</div><div class="importer-csv-labels-head">Label</div>';
           intVals.forEach(function(iv) {
             var lbl = (cfg.labels || {})[String(iv)] || '';
             html += '<div>' + iv + '</div>';
-            html += '<div><input value="' + _esc(lbl) + '" placeholder="class_' + iv + '" data-col-label="' + col.index + '-' + iv + '"></div>';
+            html += '<div><input value="' + esc(lbl) + '" placeholder="class_' + iv + '" data-col-label="' + col.index + '-' + iv + '"></div>';
           });
           html += '</div>';
         }
 
         // String categorical preview
         if (cfg.categorical && cfg.type === 'string') {
-          html += '<div style="margin-top:4px;color:var(--text-muted);font-size:10px">';
+          html += '<div class="importer-csv-mapped">';
           html += col.unique_count + ' unique values will be auto-mapped to integers 0..' + (col.unique_count - 1);
           if (col.unique_count <= 20) {
-            html += ': ' + col.unique_values.map(function(v,i) { return '<strong>' + i + '</strong>=' + _esc(v); }).join(', ');
+            html += ': ' + col.unique_values.map(function(v,i) { return '<strong>' + i + '</strong>=' + esc(v); }).join(', ');
           }
           html += '</div>';
         }
@@ -1760,18 +930,16 @@
 
       html += '</div></div>';
     });
-    document.getElementById('csv-col-list').innerHTML = html;
+    byId('importer-csv-col-list').innerHTML = html;
 
-    // Bind events via delegation
     csvBindColumnEvents();
     _csvGate();
   }
 
   function csvBindColumnEvents() {
-    var list = document.getElementById('csv-col-list');
+    var list = byId('importer-csv-col-list');
 
-    // Toggle checkboxes
-    list.querySelectorAll('[data-col-toggle]').forEach(function(el) {
+    each(list.querySelectorAll('[data-col-toggle]'), function(el) {
       el.addEventListener('change', function() {
         var idx = parseInt(el.getAttribute('data-col-toggle'));
         _csvSelected[idx] = el.checked;
@@ -1779,8 +947,7 @@
       });
     });
 
-    // Type selects
-    list.querySelectorAll('[data-col-type]').forEach(function(el) {
+    each(list.querySelectorAll('[data-col-type]'), function(el) {
       el.addEventListener('change', function() {
         var idx = parseInt(el.getAttribute('data-col-type'));
         _csvColConfig[idx].type = el.value;
@@ -1789,8 +956,7 @@
       });
     });
 
-    // Categorical checkboxes
-    list.querySelectorAll('[data-col-cat]').forEach(function(el) {
+    each(list.querySelectorAll('[data-col-cat]'), function(el) {
       el.addEventListener('change', function() {
         var idx = parseInt(el.getAttribute('data-col-cat'));
         _csvColConfig[idx].categorical = el.checked;
@@ -1798,8 +964,7 @@
       });
     });
 
-    // Label inputs
-    list.querySelectorAll('[data-col-label]').forEach(function(el) {
+    each(list.querySelectorAll('[data-col-label]'), function(el) {
       el.addEventListener('change', function() {
         var parts = el.getAttribute('data-col-label').split('-');
         var idx = parseInt(parts[0]);
@@ -1810,142 +975,161 @@
     });
   }
 
+  // The alias card's location error changes when the project root arrives, which fires no DOM event:
+  // the gate runs again when its text changes.
+  var csvAliasWatch = null;
+  function _csvWatchAliasError() {
+    var el = byId('importer-csv-alias-location-error');
+    if (csvAliasWatch) csvAliasWatch.disconnect();
+    csvAliasWatch = new MutationObserver(_csvGate);
+    csvAliasWatch.observe(el, { childList: true, characterData: true, subtree: true });
+  }
+
   // ── Config summary ──────────────────────────────────
   function csvRenderConfigSummary() {
-    var html = '<div style="font-size:11px;font-weight:600;margin-bottom:8px">Columns to include:</div>';
-    html += '<table class="csv-preview-table" style="margin-bottom:12px"><thead><tr><th>Column</th><th>Type</th><th>Categorical</th></tr></thead><tbody>';
+    var html = '<div class="importer-csv-heading" style="margin-bottom:8px">Columns to include:</div>';
+    html += '<table class="importer-csv-preview-table" style="margin-bottom:12px"><thead><tr><th>Column</th><th>Type</th><th>Categorical</th></tr></thead><tbody>';
     var hasImageCol = false;
-    _csvColumns.forEach(function(col) {
-      if (!_csvSelected[col.index]) return;
-      var cfg = _csvColConfig[col.index];
-      var typeLabel = cfg.type === 'image_url' ? 'Image URL' : cfg.type;
-      if (cfg.type === 'image_url') hasImageCol = true;
+    _csvSelectedColumns().forEach(function(col) {
+      if (col.type === 'image_url') hasImageCol = true;
       html += '<tr>';
-      html += '<td style="font-weight:600">' + _esc(col.name) + '</td>';
-      html += '<td>' + _esc(typeLabel) + '</td>';
-      html += '<td>' + (cfg.categorical ? 'Yes' : '—') + '</td>';
+      html += '<td class="importer-csv-labels-head">' + esc(col.name) + '</td>';
+      html += '<td>' + esc(col.type === 'image_url' ? 'Image URL' : col.type) + '</td>';
+      html += '<td>' + (col.categorical ? 'Yes' : '—') + '</td>';
       html += '</tr>';
     });
     html += '</tbody></table>';
-    document.getElementById('csv-config-summary').innerHTML = html;
+    byId('importer-csv-config-summary').innerHTML = html;
 
-    // Show alias settings if there are image URL columns
-    var aliasArea = document.getElementById('csv-alias-area');
-    if (aliasArea) {
-      if (hasImageCol) {
-        var proj = document.getElementById('csv-project').value.trim();
-        aliasArea.innerHTML = _tlcAliasSettingsHtml('csv', proj, '');
-        _tlcBindAliasToggle('csv');
-        _tlcBindAliasAutoUpdate('csv', 'csv-project', null);
-        _watchAliasError('csv', _csvGate);
-      } else {
-        aliasArea.innerHTML = '';
-      }
+    // The alias settings, when a column holds image URLs.
+    var aliasArea = byId('importer-csv-alias-area');
+    if (hasImageCol) {
+      aliasArea.innerHTML = _tlcAliasSettingsHtml('importer-csv', byId('importer-csv-project').value.trim(), '');
+      each(aliasArea.querySelectorAll('input'), function(field) { field.setAttribute('autocomplete', 'off'); });
+      _tlcBindAliasAutoUpdate('importer-csv', 'importer-csv-project', null);
+      _csvWatchAliasError();
+    } else {
+      aliasArea.innerHTML = '';
     }
   }
 
+  // ── The wizard's result ─────────────────────────────
+  // Why a job failed, or '' when it says nothing.
+  function _jobError(job) {
+    return (job && (job.error || job.subtitle || (job.progress && job.progress.label))) || '';
+  }
+
+  // null clears the box.
+  function csvShowResult(result) {
+    var el = byId('importer-csv-result');
+    el.className = result ? 'alert ' + (result.success ? 'alert-success' : 'alert-error') : '';
+    if (!result) { el.innerHTML = ''; return; }
+    if (result.success) {
+      el.innerHTML = '<div><strong>Success!</strong> ' + esc(result.message) + '<div class="importer-csv-links">' +
+        _tlcTableLandedHtml(result.project, result.dataset, result.table_url) + '</div></div>';
+    } else {
+      el.innerHTML = '<div><strong>Error:</strong> ' + esc(result.message) + '</div>';
+    }
+    API.showToast(result.message, result.success ? 'success' : 'error');
+  }
+
   // ── Execute ─────────────────────────────────────────
-  document.getElementById('csv-execute-btn').addEventListener('click', function() {
+  byId('importer-csv-execute-btn').addEventListener('click', function() {
     // A GPU node, a missing name or a cloud project with a local alias: the button says which, and why.
     if (_csvImportBlocker()) { _csvGate(); return; }
-    var btn = document.getElementById('csv-execute-btn');
-    var spinner = document.getElementById('csv-spinner');
+    var btn = byId('importer-csv-execute-btn');
+    var spinner = byId('importer-csv-spinner');
     _csvImporting = true;
     _csvGate();
     btn.textContent = 'Importing...';
     spinner.style.display = 'inline-block';
 
-    // Build selected columns payload
-    var selectedCols = [];
-    _csvColumns.forEach(function(col) {
-      if (!_csvSelected[col.index]) return;
-      var cfg = _csvColConfig[col.index];
-      selectedCols.push({
-        index: col.index,
-        name: col.name,
-        type: cfg.type,
-        categorical: cfg.categorical || false,
-        labels: cfg.labels || {},
-      });
-    });
-
-    var payload = {
-      session_id: _csvSessionId,
-      mode: _csvMode,
-      selected_columns: selectedCols,
+    // The import runs as the plugin's job: format 'csv' reads the uploaded file the worker holds for the session.
+    var body = {
+      format: 'csv',
+      session_id: csvSession.value,
+      mode: csvMode.value,
+      selected_columns: JSON.parse(csvChosen.value),
     };
-
-    if (_csvMode === 'create_new') {
-      payload.project_name = document.getElementById('csv-project').value.trim();
-      payload.dataset_name = document.getElementById('csv-dataset').value.trim();
-      payload.table_name = document.getElementById('csv-table-name').value.trim();
-      payload.description = document.getElementById('csv-create-desc').value.trim();
-      // Include alias settings (only meaningful when image URL columns exist)
-      var csvAlias = _tlcGetAliasValues('csv');
-      payload.alias_enabled = csvAlias.alias_enabled;
-      payload.alias_token = csvAlias.alias_token;
-      payload.alias_folder = csvAlias.alias_folder;
-      payload.project_root_url = _tlcGetProjectRoot('csv');
+    if (body.mode === 'create_new') {
+      body.project_name = byId('importer-csv-project').value.trim();
+      body.dataset_name = byId('importer-csv-dataset').value.trim();
+      body.table_name = byId('importer-csv-table-name').value.trim();
+      body.description = byId('importer-csv-create-desc').value.trim();
+      // The alias settings (they matter only when a column holds image URLs)
+      var alias = _tlcGetAliasValues('importer-csv');
+      body.alias_token = alias.alias_token;
+      body.alias_folder = alias.alias_folder;
+      body.project_root_url = _tlcGetProjectRoot('importer-csv');
     } else {
-      payload.table_url = document.getElementById('csv-extend-url').value.trim();
-      payload.output_table_name = document.getElementById('csv-extend-name').value.trim() || 'extended';
-      payload.description = document.getElementById('csv-extend-desc').value.trim();
+      body.table_url = byId('importer-csv-extend-url').value.trim();
+      body.output_table_name = byId('importer-csv-extend-name').value.trim() || 'extended';
+      body.description = byId('importer-csv-extend-desc').value.trim();
     }
 
-    // CSV runs as a generic host job too: format='csv' tells run_job to read the
-    // uploaded bytes from the server-side session store by session_id.
-    var pluginParams = {};
-    for (var pk in payload) pluginParams[pk] = payload[pk];
-    pluginParams.format = 'csv';
-
-    function _csvReset() {
+    function ended(result) {
       _csvImporting = false;
       btn.textContent = 'Import';
       _csvGate();
       spinner.style.display = 'none';
-    }
-    function _csvShow(result) {
-      var el = document.getElementById('csv-result');
-      if (result.success) {
-        el.className = 'csv-result success';
-        var d = result.details || {};
-        el.innerHTML = '<strong>Success!</strong> ' + _esc(result.message) +
-          '<div style="display:flex;gap:8px;margin-top:10px">' +
-          _tlcTableLandedHtml(result.project_name, result.dataset_name || d.dataset, result.table_url) +
-          '</div>';
-        API.showToast(result.message, 'success');
-      } else {
-        el.className = 'csv-result error';
-        el.innerHTML = '<strong>Error:</strong> ' + _esc(result.message);
-        API.showToast(result.message, 'error');
-      }
+      csvShowResult(result);
     }
 
-    PluginJobs.run('importer', pluginParams, {
+    PluginJobs.run('importer', body, {
       onDone: function(job) {
-        _csvReset();
-        if (job.status === 'cancelled') { _csvShow({ success: false, message: 'Import cancelled.' }); return; }
-        _csvShow(_resultFromJob(job, pluginParams));
+        if (job.status === 'cancelled') { ended({ success: false, message: 'Import cancelled.' }); return; }
+        var metrics = {};
+        (job.metrics || []).forEach(function(m) { metrics[m.label] = m.value; });
+        ended({
+          success: job.status === 'completed',
+          message: job.subtitle || (job.progress && job.progress.label) || 'Import complete.',
+          table_url: job.run_url || null,
+          project: body.project_name || metrics.project || '',
+          dataset: body.dataset_name || metrics.dataset || '',
+        });
       },
-      onError: function(job) {
-        _csvReset();
-        _csvShow({ success: false, message: _jobError(job) || 'Import failed' });
-      },
+      onError: function(job) { ended({ success: false, message: _jobError(job) || 'Import failed' }); },
     });
   });
 
   // ── Init ────────────────────────────────────────────
-  // Typing, a Browse pick (the SDK's source widget fires both) and the project-location select re-run the
-  // gates; so do the wizard's fields, and "Run on" for the CSV import (it cannot run on a GPU node).
-  document.getElementById('import-form-area').addEventListener('input', _checkImportReady);
-  document.getElementById('import-form-area').addEventListener('change', _checkImportReady);
-  document.getElementById('csv-wizard-area').addEventListener('input', _csvGate);
-  document.getElementById('csv-wizard-area').addEventListener('change', _csvGate);
-  if (window.PLUGIN_API && typeof PLUGIN_API.onRunTargetChange === 'function') {
-    PLUGIN_API.onRunTargetChange(_csvGate);
-  }
-  _csvGate();
-  loadFormats();
-  _seedFromHost();
+  each(sources, mountSource);
+  mountAlias();
+  byId('importer-location').innerHTML = _tlcProjectLocationHtml('importer');
+  // The select remembers its choice itself, for every plugin: it is no part of this form.
+  byId('importer-project-root').setAttribute('autocomplete', 'off');
+  each(cards, function(card) {
+    card.addEventListener('click', function() { chooseFormat(card.getAttribute('data-format')); });
+  });
+
+  // The project the page was opened in, and a format a link names.
+  projectField.value = (API.context && API.context.projectName) || params.get('project') || '';
+  each(cards, function(card) {
+    if (card.getAttribute('data-format') === params.get('format')) formatField.value = params.get('format');
+  });
+
+  // Before the runtime's own listeners, which read the form on the same events.
+  document.addEventListener('input', follow, true);
+  document.addEventListener('change', follow, true);
+  wizard.addEventListener('input', _csvGate);
+  wizard.addEventListener('change', _csvGate);
+  var stopRunTarget = typeof API.onRunTargetChange === 'function' ? API.onRunTargetChange(_csvGate) : null;
+  API.lifecycle.onDispose(function() {
+    document.removeEventListener('input', follow, true);
+    document.removeEventListener('change', follow, true);
+    if (csvAliasWatch) csvAliasWatch.disconnect();
+    if (typeof stopRunTarget === 'function') stopRunTarget();
+  });
+
+  _tlcBindProjectLocation('importer', 'importer');
+  // The alias card's warning about a cloud project needs the project root.
+  _tlcDefaultProjectRoot().then(function(root) {
+    aliasFolder.dataset.projectRoot = root;
+    follow();
+  });
+  csvReset();
+  follow();
+  drawFound(null);
+  API.state.check(draw);
 })();
 </script>

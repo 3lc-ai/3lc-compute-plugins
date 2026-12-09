@@ -49,6 +49,11 @@ def _metrics(events: list[dict[str, Any]]) -> dict[str, Any]:
     return {event["label"]: event["value"] for event in events if event["event"] == "metric"}
 
 
+def _summary(events: list[dict[str, Any]]) -> dict[str, Any]:
+    (summary,) = [event["value"] for event in events if event["event"] == "output" and event["name"] == "summary"]
+    return dict(summary)
+
+
 def _body(format_name: str, **fields: Any) -> dict[str, Any]:
     """A run body as the page sends it: the format's fields, the names, and the alias card's values."""
     return {
@@ -218,7 +223,8 @@ def test_a_folder_import_reads_the_folder(fake_tlc: FakeTlc, data: Path) -> None
         )
     ]
     assert _results(events) == [f"{ROOT}/Pets/datasets/pets/tables/initial"]
-    assert _metrics(events) == {"rows": 5, "project": "Pets", "dataset": "pets"}
+    assert _summary(events)["details"]["rows"] == 5
+    assert _metrics(events) == {}
     assert [(a["read_folder"], a["alias_folder"]) for a in fake_tlc.aliases] == [(str(folder), str(folder))]
 
 
@@ -253,7 +259,7 @@ def test_an_unlabeled_import_makes_empty_annotations_at_weight_zero(
         "instance_segmentation": ("empty polygons", {"image_width": 8, "image_height": 4}),
     }[modality]
     assert writer["rows"][0][column] == empty
-    assert _metrics(events) == {"rows": 2, "project": "Pets", "dataset": "pets"}
+    assert _summary(events)["details"]["rows"] == 2
 
 
 def test_an_unlabeled_folder_without_images_fails_the_import(fake_tlc: FakeTlc, data: Path) -> None:
@@ -280,9 +286,8 @@ def test_a_csv_detection_import_scales_the_boxes_to_each_image(fake_tlc: FakeTlc
     assert (first["x_max"], first["y_max"]) == (10.0, 20.0)
     assert second["bounding_boxes"].tolist() == [[0.0, 0.0, 10.0, 20.0]]
     assert {row["weight"] for row in writer["rows"]} == {1.0}
-    progress = [event for event in events if event["event"] == "progress"][-1]
     # The count of boxes is the CSV's rows, the short one and the missing image's included.
-    assert progress["label"] == "Created table 'initial' with 2 images and 5 bounding boxes."
+    assert _summary(events)["message"] == "Created table 'initial' with 2 images and 5 bounding boxes."
 
 
 def test_a_csv_detection_import_without_rows_fails(fake_tlc: FakeTlc, data: Path) -> None:
