@@ -184,3 +184,25 @@ def fake_tlc(monkeypatch: pytest.MonkeyPatch) -> FakeTlc:
 
     monkeypatch.setattr(aliases, "register_source_alias", register_source_alias)
     return fake
+
+
+def run_import(body: dict[str, Any], state_dir: Path, events: list[dict[str, Any]] | None = None) -> Any:
+    """Run an import in this process as a worker does (validate, check, run), on a job context of the test's own.
+
+    A refusal or a failure is raised, not reported: the test sees the ``JobFailed`` itself.
+    """
+    import threading
+
+    from tlc_plugin_sdk import JobContext
+    from tlc_plugin_sdk.request import validate_request
+
+    from tlc_plugin_importer import ImportPlugin
+    from tlc_plugin_importer.request import ImportRequest
+
+    sink = (lambda event: None) if events is None else events.append
+    ctx = JobContext("job-1", dict(body), state_dir, sink=sink, cancel_event=threading.Event())
+    plugin = ImportPlugin()
+    ctx.request = validate_request(ImportRequest, body)
+    plugin.check(ctx.request)
+    plugin.run_job(ctx)
+    return ctx

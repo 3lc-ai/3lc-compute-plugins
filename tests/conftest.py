@@ -15,6 +15,9 @@ try:
 except ModuleNotFoundError:
     import tomli as tomllib  # type: ignore[no-redef]
 
+#: The importer tests' stand-in for ``tlc`` (the ``fake_tlc`` fixture), for every test file.
+pytest_plugins = ["_importer_data"]
+
 SRC = Path(__file__).resolve().parent.parent / "src"
 
 PLUGIN_PACKAGES = [

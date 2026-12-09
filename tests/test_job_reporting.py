@@ -30,20 +30,6 @@ def _custom_names(events: list[dict[str, Any]]) -> set[str]:
     return {e["name"] for e in events if e["event"] == "custom"}
 
 
-def test_importer_report_result_sets_run_url(tmp_path: Path) -> None:
-    from tlc_plugin_importer import _report_result
-
-    table_url = "s3://b/projects/p/datasets/d/tables/t"
-    events: list[dict[str, Any]] = []
-    _report_result(
-        _ctx(events, {}, tmp_path),
-        {"message": "Imported 3 rows", "table_url": table_url, "details": {"row_count": 3}},
-    )
-    results = [e for e in events if e["event"] == "result"]
-    assert results == [{"event": "result", "run_url": table_url, "job_id": "job-1"}]
-    assert not _custom_names(events)
-
-
 @pytest.mark.parametrize("package", PLUGIN_PACKAGES)
 def test_no_hand_rolled_lifecycle_in_source(package: str) -> None:
     for path in (SRC / package).rglob("*"):

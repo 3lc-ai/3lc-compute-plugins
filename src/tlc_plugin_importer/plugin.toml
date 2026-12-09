@@ -32,3 +32,7 @@ remote_capable = true
 # the format; an empty or missing key is skipped. ``alias_folder`` is deliberately not here: it is
 # the durable place the persisted alias points at, never rewritten for one run.
 data_inputs = ["dataset_yaml", "annotations_file", "image_folder", "folder_path", "csv_path", "table_url"]
+
+[mcp]
+# Written from ImportRequest by `python -m tlc_plugin_sdk.mcp src/tlc_plugin_importer`; a test keeps it current.
+tools = "mcp-tools.json"

@@ -98,12 +98,8 @@ def test_declared_data_keys(plugin_package: str, manifest: dict[str, Any]) -> No
     assert manifest["runtime"].get("data_outputs", []) == outputs
 
 
-def test_importer_form_fields_that_name_data_are_declared() -> None:
-    """Every importer form field the person points at data is a declared input — a new one must be added."""
-    import tlc_plugin_importer as imp
+def test_importer_fields_that_name_data_are_declared() -> None:
+    """Every field of an import that names data is a declared input, with the wizard's table."""
+    from tlc_plugin_importer.request import SOURCE_FIELDS
 
-    declared = set(DATA_KEYS["tlc_plugin_importer"][0])
-    for step in imp.IMPORT_STEPS.values():
-        for field in step["form_fields"]:
-            if field.get("type") == "data_source":
-                assert field["id"] in declared, f"{step['name']}: {field['id']} reads data but is not declared"
+    assert [*SOURCE_FIELDS, "table_url"] == DATA_KEYS["tlc_plugin_importer"][0]

@@ -19,6 +19,7 @@ from _importer_data import class_folders, coco_dataset, detection_csv, picture, 
 from tlc_plugin_sdk.harness import PluginHarness
 
 import tlc_plugin_importer as imp
+from tlc_plugin_importer import csv_wizard
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("TLC_RUN_IMPORTER_INTEGRATION_TESTS") != "1",
@@ -138,7 +139,7 @@ def test_a_csv_table(body: dict[str, Any], data: Path, monkeypatch: pytest.Monke
     picture(data / "a.jpg")
     picture(data / "b.jpg")
     text = f"image,kind,grade,score\n{data / 'a.jpg'},dog,3,0.5\n{data / 'b.jpg'},cat,1,0.25\n"
-    monkeypatch.setitem(imp._parsed_csv_files, "session-1", {"bytes": text.encode(), "filename": "pets.csv"})
+    monkeypatch.setitem(csv_wizard._parsed_csv_files, "session-1", {"bytes": text.encode(), "filename": "pets.csv"})
     table = _import({
         **body,
         "format": "csv",
