@@ -103,16 +103,10 @@ def test_a_request_is_its_tables_in_order() -> None:
     assert (request.table_urls, request.dataset_name, request.table_name) == ([C, A, B], "", "")
 
 
-def test_the_pages_list_is_taken_as_it_keeps_it() -> None:
-    request = validate_request(MergeRequest, {"table_urls": f" {B}\n{A} \n\n", "table_name": " both "})
-    assert request == _request(B, A, table_name="both")
-
-
 @pytest.mark.parametrize(
     ("fields", "sentence"),
     [
         ({"table_urls": [A]}, "table_urls: Add another table to merge"),
-        ({"table_urls": ""}, "table_urls: Add another table to merge"),
         ({"table_urls": [A, " "]}, "table_urls: Every table needs a URL: remove the empty one"),
         ({"table_urls": [A, B], "table_name": "a/b"}, "table_name: Give one name, not a path"),
         ({"table_urls": [A, B], "dataset_name": ".."}, "dataset_name: Give one name, not a path"),

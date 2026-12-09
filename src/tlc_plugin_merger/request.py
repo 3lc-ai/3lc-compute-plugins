@@ -53,14 +53,6 @@ class MergeRequest(RunRequest):
         "dataset already has a table of that name",
     )
 
-    @field_validator("table_urls", mode="before")
-    @classmethod
-    def _one_table_per_line(cls, value: object) -> object:
-        # The page keeps its list as text: one table per line.
-        if isinstance(value, str):
-            return [line for line in value.splitlines() if line.strip()]
-        return value
-
     @field_validator("table_urls")
     @classmethod
     def _two_or_more(cls, value: list[str]) -> list[str]:
