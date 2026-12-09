@@ -778,6 +778,7 @@
   var _cocoDetectedSplits = [];    // e.g. [{split:'train', file:'/.../instances_train2017.json', images_hint:'/.../train2017'}]
   var _cocoCheckedSplits = {};     // e.g. {train: true, val: true}
   var _cocoBaseName = '';
+  var _cocoRoot = '';             // what the alias covers: the folder above every split's images
   var _cocoDetectTimer = null;
   // As YOLO's: the splits above are read from _cocoDetectPath, and only from it (Bug 19083).
   // _cocoDetectState is '' (no path), 'reading', 'read' or 'failed'; 'failed' blocks Import so a bad
@@ -824,6 +825,7 @@
     _cocoAllTypes = [];
     _cocoSelectedType = '';
     _cocoBaseName = '';
+    _cocoRoot = '';
     var panel = document.getElementById('coco-splits-panel');
     if (panel) { panel.style.display = 'none'; panel.innerHTML = ''; }
     // Re-show image_folder: a multi-split path hid it (each split brings its own)
@@ -869,8 +871,7 @@
         _cocoSelectedType = data.default_type || '';
         _cocoBaseName = data.name || '';
 
-        // Set alias folder to dataset root (common parent of all splits)
-        if (data.root) _tlcSetAliasRoot('import', data.root);
+        _cocoRoot = data.root || '';
 
         // For single files or single-type folders, set splits directly
         if (_cocoAllTypes.length > 0) {
@@ -893,6 +894,7 @@
         if (imgInput && !imgInput.value.trim() && imgHint) {
           imgInput.value = imgHint;
         }
+        _cocoAliasRoot();
 
         // Single JSON file — just auto-fill image folder, no splits panel needed
         var isSingleFile = trimmed.toLowerCase().endsWith('.json');
@@ -924,6 +926,14 @@
         if (seq !== _cocoDetectSeq) return;
         _cocoShowDetectError('Failed to inspect this path.');
       });
+  }
+
+  // The alias covers the dataset's root, the common parent of every split's images. The alias card follows
+  // the Images Folder field, which holds one split's folder: it is told that value first, so the root set
+  // after it stays until the person picks another source.
+  function _cocoAliasRoot() {
+    _tlcSyncAliasFromForm('import', 'import-project_name', 'import-image_folder');
+    if (_cocoRoot) _tlcSetAliasRoot('import', _cocoRoot);
   }
 
   function _cocoSelectType(typeName) {
@@ -994,6 +1004,7 @@
         if (imgInput && _cocoDetectedSplits[0] && _cocoDetectedSplits[0].images_hint) {
           imgInput.value = _cocoDetectedSplits[0].images_hint;
         }
+        _cocoAliasRoot();
         _checkImportReady();
       });
     }

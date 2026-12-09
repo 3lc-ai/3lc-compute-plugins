@@ -10,6 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A COCO import of several splits keeps every split's images. The URL alias followed the first split's images
+  folder once the project name was typed after the annotations path, so the other splits' tables pointed
+  their images at that folder. The alias now stays on the dataset's root. A single annotations file's alias
+  covers its images folder also when the project name is typed first; it used to point at the folder the
+  file sits in.
+
+- CSV/Excel Import names the classes of an integer categorical column by the column's own values. Values 1,
+  2 and 3 used to get their labels shifted by one, and the highest value none.
+
+- CSV/Excel Import counts all of a column's unique values. The count stopped at 200, so a larger column's
+  "unique values will be auto-mapped" line was wrong.
+
 - Import says why the splits of a multi-split import (YOLO train, val and test) failed. The result used to
   read only "Failed: train, val, test"; it now gives the reason once when every split failed alike, or one
   line per split otherwise. A stopped split is listed as cancelled, not failed, and a split that landed keeps

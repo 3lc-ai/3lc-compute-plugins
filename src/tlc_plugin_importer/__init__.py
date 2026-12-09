@@ -110,19 +110,9 @@ def _infer_column_type(values: list[Any]) -> str:
     return "string"
 
 
-def _unique_values(values: list[Any], max_count: int = MAX_UNIQUE_VALUES) -> list[Any]:
-    """Get sorted unique non-empty values, capped at max_count."""
-    seen: set[str] = set()
-    uniques: list[Any] = []
-    for v in values:
-        s = str(v).strip() if v is not None else ""
-        if s == "" or s in seen:
-            continue
-        seen.add(s)
-        uniques.append(s)
-        if len(uniques) >= max_count:
-            break
-    return sorted(uniques)
+def _unique_values(values: list[Any]) -> list[str]:
+    """The column's distinct non-empty values as text, sorted."""
+    return sorted({str(v).strip() for v in values if v is not None and str(v).strip()})
 
 
 def _parse_csv_file(file_bytes: bytes, filename: str) -> dict[str, Any]:
@@ -147,7 +137,7 @@ def _parse_csv_file(file_bytes: bytes, filename: str) -> dict[str, Any]:
             "name": header,
             "inferred_type": dtype,
             "unique_count": len(uniques),
-            "unique_values": uniques if len(uniques) <= MAX_UNIQUE_VALUES else uniques[:MAX_UNIQUE_VALUES],
+            "unique_values": uniques[:MAX_UNIQUE_VALUES],
             "sample_values": [str(v) if v is not None else "" for v in col_values[i][:5]],
         })
 
@@ -234,10 +224,8 @@ def _execute_csv_new(
                 except (ValueError, TypeError):
                     iv = 0
                 all_ints.add(iv)
-            classes = []
-            for i in sorted(all_ints):
-                label = _sanitize_label(labels.get(str(i), f"class_{i}"))
-                classes.append(label)
+            # Keyed by the value: the rows hold the column's own integers, which need not start at 0.
+            classes = {i: _sanitize_label(labels.get(str(i), f"class_{i}")) for i in sorted(all_ints)}
             col_schemas[col_name] = tlc.schemas.CategoricalLabelSchema(classes=classes)
         elif col_type == "float":
             col_schemas[col_name] = tlc.schemas.Float32Schema()
@@ -435,10 +423,8 @@ def _execute_csv_extend(
                     iv = 0
                 int_values_list.append(iv)
                 all_ints.add(iv)
-            classes = []
-            for i in sorted(all_ints):
-                label = _sanitize_label(labels.get(str(i), f"class_{i}"))
-                classes.append(label)
+            # Keyed by the value: the rows hold the column's own integers, which need not start at 0.
+            classes = {i: _sanitize_label(labels.get(str(i), f"class_{i}")) for i in sorted(all_ints)}
             new_schemas[col_name] = tlc.schemas.CategoricalLabelSchema(classes=classes)
             new_col_data[col_name] = int_values_list
 
@@ -1119,7 +1105,8 @@ def _parse_coco_folder(annotations_dir: str) -> dict[str, Any]:
                 break
         return {
             "name": base_name,
-            "root": pu.parent_of(ann_path),
+            # What the alias covers: the images, which a single file's own folder does not hold.
+            "root": images_hint,
             "types": [],
             "default_type": "",
             "splits": [{"split": split_kw, "file": ann_path, "images_hint": images_hint}],
