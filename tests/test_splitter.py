@@ -22,6 +22,7 @@ pa = pytest.importorskip("pyarrow")
 
 from tlc_plugin_sdk.mcp import stale_tools  # noqa: E402
 from tlc_plugin_sdk.request import RequestProblems, validate_request  # noqa: E402
+from tlc_plugin_sdk.shared import labels as sdk_labels  # noqa: E402
 from tlc_plugin_sdk.worker import _Worker  # noqa: E402
 
 from tlc_plugin_splitter import split  # noqa: E402
@@ -108,7 +109,7 @@ def test_what_the_host_or_the_launch_context_adds_is_not_a_field() -> None:
 
 
 def test_the_pages_values_are_taken_as_it_types_them() -> None:
-    request = _request(mode="binary_sweep", counts="100, 500 1000", seed=None, keep_count="")
+    request = _request(mode="binary_sweep", counts="100, 500 1000", seed=None, keep_count=None)
     assert (request.counts, request.seed, request.keep_count) == ([100, 500, 1000], 42, None)
 
 
@@ -158,13 +159,13 @@ def test_the_check_says_what_each_part_gets() -> None:
 
 
 def test_stratified_without_a_label_column_is_refused_before_anything_runs(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(split, "find_label_column", lambda table: None)
+    monkeypatch.setattr(sdk_labels, "find_label_column", lambda table: None)
     assert _problem(_Table(105), mode="stratified")["field"] == "mode"
 
 
 def test_stratified_keeps_each_classs_share(monkeypatch: pytest.MonkeyPatch) -> None:
     labels = [0] * 80 + [1] * 20
-    monkeypatch.setattr(split, "find_label_column", lambda table: "label")
+    monkeypatch.setattr(sdk_labels, "find_label_column", lambda table: "label")
     plan = splitter._plan(
         _Table(100, {"label": labels}), _request(mode="stratified", train_pct=50, val_pct=50, test_pct=0)
     )
@@ -174,7 +175,7 @@ def test_stratified_keeps_each_classs_share(monkeypatch: pytest.MonkeyPatch) -> 
 
 @pytest.mark.parametrize("labels", [[0, 1] * 4 + [None] * 2, ["cat", "dog"] * 4 + [None] * 2])
 def test_stratified_splits_the_rows_without_a_label_too(monkeypatch: pytest.MonkeyPatch, labels: list[Any]) -> None:
-    monkeypatch.setattr(split, "find_label_column", lambda table: "label")
+    monkeypatch.setattr(sdk_labels, "find_label_column", lambda table: "label")
     plan = splitter._plan(
         _Table(10, {"label": labels}), _request(mode="stratified", train_pct=50, val_pct=50, test_pct=0)
     )
@@ -334,7 +335,7 @@ def test_the_pages_fields_are_the_requests_fields_and_start_from_it() -> None:
 
 
 def test_the_page_lists_its_jobs_under_the_form() -> None:
-    assert UI.index('id="split-submit-btn"') < UI.index('<tlc-job-list heading="Split table jobs">')
+    assert UI.index('id="splitter-submit-btn"') < UI.index('<tlc-job-list heading="Split table jobs">')
     assert UI.index("</tlc-job-list>") < UI.index('<details class="plugin-help">')
 
 
@@ -343,11 +344,11 @@ def page_start() -> dict[str, dict[str, str]]:
     properties = SplitRequest.model_json_schema()["properties"]
     start: dict[str, dict[str, str]] = {}
     for field_id, name in [
-        ("split-train-slider", "train_pct"),
-        ("split-val-slider", "val_pct"),
-        ("split-test-slider", "test_pct"),
-        ("split-seed", "seed"),
-        ("split-mode", "mode"),
+        ("splitter-train-slider", "train_pct"),
+        ("splitter-val-slider", "val_pct"),
+        ("splitter-test-slider", "test_pct"),
+        ("splitter-seed", "seed"),
+        ("splitter-mode", "mode"),
     ]:
         keys = {"value": "default", "min": "minimum", "max": "maximum"}
         start[field_id] = {attr: str(properties[name][key]) for attr, key in keys.items() if key in properties[name]}
@@ -375,9 +376,9 @@ const started = [], toasts = [];
 let answer = () => new Promise(() => {});
 let hear = null;
 const ready = {ok: true, facts: {rows: 105, parts: {train: 74, val: 21, test: 10}}};
-const values = () => ({table_url: el('split-table-url').value, mode: el('split-mode').value,
-  train_pct: +el('split-train-slider').value, val_pct: +el('split-val-slider').value,
-  test_pct: +el('split-test-slider').value, seed: +el('split-seed').value});
+const values = () => ({table_url: el('splitter-table-url').value, mode: el('splitter-mode').value,
+  train_pct: +el('splitter-train-slider').value, val_pct: +el('splitter-val-slider').value,
+  test_pct: +el('splitter-test-slider').value, seed: +el('splitter-seed').value});
 const ctx = {
   document: {getElementById: el}, URLSearchParams, console,
 };
@@ -393,34 +394,34 @@ ctx.window = {location: {search: ''}, PLUGIN_API: {
 vm.createContext(ctx);
 vm.runInContext(script, ctx);
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const button = el('split-submit-btn');
+const button = el('splitter-submit-btn');
 (async () => {
   const seen = {};
-  seen.blocked = [button.disabled, el('split-submit-why').textContent];
-  el('split-table-url').value = 's3://b/projects/p/datasets/d/tables/initial/';
-  fire('split-form', 'input');
+  seen.blocked = [button.disabled, el('splitter-submit-why').textContent];
+  el('splitter-table-url').value = 's3://b/projects/p/datasets/d/tables/initial/';
+  fire('splitter-form', 'input');
   hear(ready);
-  seen.ready = [button.disabled, el('split-train-rows').textContent, el('split-facts').textContent];
+  seen.ready = [button.disabled, el('splitter-train-rows').textContent, el('splitter-facts').textContent];
   const stratify = 'Split: The table has no categorical label column to stratify by: choose random';
-  el('split-mode').value = 'stratified';
-  fire('split-form', 'change');
+  el('splitter-mode').value = 'stratified';
+  fire('splitter-form', 'change');
   hear(null);
-  seen.waiting = [button.disabled, el('split-train-rows').textContent];
+  seen.waiting = [button.disabled, el('splitter-train-rows').textContent];
   hear({ok: false, problems: [{field: 'mode', message: '…'}], text: stratify});
-  seen.refused = [button.disabled, el('split-submit-why').textContent];
-  el('split-mode').value = 'random';
-  fire('split-form', 'change');
+  seen.refused = [button.disabled, el('splitter-submit-why').textContent];
+  el('splitter-mode').value = 'random';
+  fire('splitter-form', 'change');
   hear(ready);
   let release;
   answer = () => new Promise(resolve => { release = resolve; });
-  fire('split-submit-btn', 'click');
+  fire('splitter-submit-btn', 'click');
   seen.while = button.disabled;
   seen.body = started[0];
   release({job_id: 'j1', status: 'queued'});
   await tick(); await tick();
   seen.after = [button.disabled, toasts.length];
   answer = () => Promise.reject(new Error('train_pct: too high'));
-  fire('split-submit-btn', 'click');
+  fire('splitter-submit-btn', 'click');
   await tick(); await tick(); await tick();
   seen.toast = toasts[0];
   process.stdout.write(JSON.stringify(seen));

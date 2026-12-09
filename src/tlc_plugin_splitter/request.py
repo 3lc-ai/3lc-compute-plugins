@@ -72,12 +72,7 @@ class SplitRequest(RunRequest):
     @classmethod
     def _seed(cls, value: object) -> object:
         # An empty seed field is the default seed, as the page shows it.
-        return 42 if value is None or value == "" else value
-
-    @field_validator("keep_count", mode="before")
-    @classmethod
-    def _keep_count(cls, value: object) -> object:
-        return None if value == "" else value
+        return 42 if value is None else value
 
     @field_validator("counts", mode="before")
     @classmethod
