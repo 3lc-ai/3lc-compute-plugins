@@ -4,9 +4,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from typing import Any
-
 import pytest
 
 pytest.importorskip("tlc_plugin_sdk.request")
@@ -25,15 +22,6 @@ def test_the_page_lists_its_jobs_under_the_form() -> None:
     page = (PLUGIN_DIR / "ui.html").read_text(encoding="utf-8")
     assert page.index("data-start") < page.index('<tlc-job-list heading="Merge table jobs">')
     assert page.index("</tlc-job-list>") < page.index('<details class="plugin-help">')
-
-
-@pytest.fixture
-def browser() -> Iterator[Any]:
-    playwright = pytest.importorskip("playwright.sync_api")
-    with playwright.sync_playwright() as driver:
-        browser = driver.chromium.launch()
-        yield browser
-        browser.close()
 
 
 # What the page shows of a merge: the list's rows, the line of facts, and what the empty output fields say.
@@ -56,11 +44,9 @@ def _tables(monkeypatch: pytest.MonkeyPatch) -> None:
     _fake_tlc(monkeypatch, _Table(A, 10), _Table(B, 1), _Table(C, 5, columns=("image",)))
 
 
-def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(
-    browser: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(monkeypatch: pytest.MonkeyPatch) -> None:
     _tables(monkeypatch)
-    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(browser, harness) as page:
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
         page.frame.wait_for_function(WAITS)
         assert page.start_button()[2] == "Add two or more tables to enable Merge Tables."
         shown = page.frame.evaluate(SHOWN)
@@ -108,22 +94,22 @@ def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(
         assert page.errors == []
 
 
-def test_a_page_opened_for_tables_starts_with_them_in_the_list(browser: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_page_opened_for_tables_starts_with_them_in_the_list(monkeypatch: pytest.MonkeyPatch) -> None:
     _tables(monkeypatch)
     context = {"resourceType": "table", "resourceUrls": [B, A]}
-    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(browser, harness, context=context) as page:
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
         page.frame.wait_for_function(FACTS)
         assert page.frame.evaluate(SHOWN)["rows"] == ["1 b 1 row", "2 a 10 rows"]
         assert page.checked()[0] == {"table_urls": B + "\n" + A, "dataset_name": "", "table_name": ""}
         assert page.errors == []
 
 
-def test_a_kept_page_draws_the_list_it_gets_back(browser: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_kept_page_draws_the_list_it_gets_back(monkeypatch: pytest.MonkeyPatch) -> None:
     _tables(monkeypatch)
     kept = {"table_urls": A + "\n" + B, "table_name": "both"}
     with (
         PluginHarness.from_manifest(PLUGIN_DIR) as harness,
-        open_page(browser, harness, capabilities=["keep"], state=kept) as page,
+        open_page(harness, capabilities=["keep"], state=kept) as page,
     ):
         page.frame.wait_for_function(FACTS)
         shown = page.frame.evaluate(SHOWN)

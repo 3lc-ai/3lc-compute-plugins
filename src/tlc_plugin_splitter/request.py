@@ -10,7 +10,7 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from tlc_plugin_sdk.request import RunRequest
-from tlc_plugin_sdk.shared.tables import table_label
+from tlc_plugin_sdk.shared.tables import TableName, table_label
 
 #: The ways Split makes tables from one source table. The first three cut it into train, validation and
 #: test tables; the last two keep its rows and set sample weights.
@@ -58,9 +58,8 @@ class SplitRequest(RunRequest):
     counts: list[int] = Field(
         default_factory=list, max_length=50, description="binary_sweep: the rows at weight 1 in each revision"
     )
-    table_name: str = Field(
+    table_name: TableName = Field(
         "",
-        max_length=100,
         description="weighted_subset: the new table's name; binary_sweep: the start of each new table's name",
     )
 
@@ -89,9 +88,6 @@ class SplitRequest(RunRequest):
             if any(count < 1 for count in self.counts) or len(set(self.counts)) != len(self.counts):
                 msg = "Counts are different whole numbers of rows, each at least 1"
                 raise ValueError(msg)
-        if self.table_name in {".", ".."} or any(c in self.table_name for c in "/\\%"):
-            msg = "A table name is one name, not a path"
-            raise ValueError(msg)
         return self
 
     def parts(self) -> list[tuple[str, int]]:

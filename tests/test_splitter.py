@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import sys
 import types
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -317,15 +316,6 @@ def test_the_page_lists_its_jobs_under_the_form() -> None:
     assert page.index("</tlc-job-list>") < page.index('<details class="plugin-help">')
 
 
-@pytest.fixture
-def browser() -> Iterator[Any]:
-    playwright = pytest.importorskip("playwright.sync_api")
-    with playwright.sync_playwright() as driver:
-        browser = driver.chromium.launch()
-        yield browser
-        browser.close()
-
-
 # What the page shows of a split: each part's rows beside its slider, the facts line, and the mode's fields.
 SHOWN = """() => ({
   rows: ['train', 'val', 'test'].map(name => document.getElementById('splitter-' + name + '-rows').textContent),
@@ -338,10 +328,10 @@ SHOWN = """() => ({
 })"""
 
 
-def test_the_page_shows_what_a_split_would_make_and_starts_it(browser: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_page_shows_what_a_split_would_make_and_starts_it(monkeypatch: pytest.MonkeyPatch) -> None:
     _fake_tlc(monkeypatch, _Table(105, weights=[1.0] * 100 + [0.0] * 5))
     monkeypatch.setattr(sdk_labels, "find_label_column", lambda table: None)
-    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(browser, harness) as page:
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
         page.frame.wait_for_function("() => document.querySelector('[data-start]').disabled")
         assert page.start_button()[2] == "Choose a table to enable Split Table."
         shown = page.frame.evaluate(SHOWN)

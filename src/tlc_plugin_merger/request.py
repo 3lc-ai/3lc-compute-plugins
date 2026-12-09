@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 
 from pydantic import BaseModel, Field, field_validator
 from tlc_plugin_sdk.request import RunRequest
+from tlc_plugin_sdk.shared.tables import TableName
 
 #: How many tables' names the automatic name spells out; a merge of more is named by its first table and a count.
 NAMED_TABLES = 3
@@ -48,10 +49,9 @@ class MergeRequest(RunRequest):
         # Said in the tool's schema; refused in this model's own words (_two_or_more).
         json_schema_extra={"minItems": MIN_TABLES},
     )
-    dataset_name: str = Field("", max_length=100, description="The new table's dataset; empty: the first table's")
-    table_name: str = Field(
+    dataset_name: TableName = Field("", description="The new table's dataset; empty: the first table's")
+    table_name: TableName = Field(
         "",
-        max_length=100,
         description="The new table's name; empty: made from the tables' names, like a_b_merged",
     )
 
@@ -71,14 +71,6 @@ class MergeRequest(RunRequest):
             raise ValueError(msg)
         if len(value) < MIN_TABLES:
             msg = "Add another table to merge"
-            raise ValueError(msg)
-        return value
-
-    @field_validator("dataset_name", "table_name")
-    @classmethod
-    def _one_name(cls, value: str) -> str:
-        if value in {".", ".."} or any(c in value for c in "/\\%"):
-            msg = "Give one name, not a path"
             raise ValueError(msg)
         return value
 
