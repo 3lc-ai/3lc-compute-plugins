@@ -76,7 +76,7 @@ DATA_KEYS: dict[str, tuple[list[str], list[str]]] = {
     "tlc_plugin_exporter": (["table_url"], ["output_path"]),
     "tlc_plugin_merger": (["table_urls"], []),
     "tlc_plugin_splitter": (["table_url"], []),
-    "tlc_plugin_image_metrics": (["table_url"], []),
+    "tlc_plugin_image_metrics": (["table_urls"], []),
     # Statistics are served through /compute, not a run body: nothing to plan.
     "tlc_plugin_table_statistics": ([], []),
 }

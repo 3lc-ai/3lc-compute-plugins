@@ -1,6 +1,6 @@
 # Copyright 2026 3LC Inc.
 # SPDX-License-Identifier: Apache-2.0
-"""Image Metrics' page: its tables are the Hub's table list, each row with the table's image columns."""
+"""Image Metrics' page: its fields are the request model's, and each listed table shows its image columns."""
 
 from __future__ import annotations
 
@@ -11,68 +11,240 @@ import pytest
 pytest.importorskip("tlc_plugin_sdk.page_harness")
 pytest.importorskip("tlc_plugin_image_metrics")
 
-from tlc_plugin_sdk.harness import PluginHarness
-from tlc_plugin_sdk.page_harness import GONE_TABLE, open_page
+from test_image_metrics import (
+    GONE,
+    PHOTOS,
+    PLUGIN_DIR,
+    SCANS,
+    SCORES,
+    _fake_tlc,
+    _photos,
+    _scans,
+    _scans_columns_cant_be_read,
+    _Table,
+)
+from tlc_plugin_sdk.harness import PluginHarness, request_page_problems
+from tlc_plugin_sdk.page_harness import open_page
 from tlc_plugin_sdk.shared import config_store as sdk_config_store
 
-import tlc_plugin_image_metrics
-
-PLUGIN_DIR = Path(tlc_plugin_image_metrics.__file__).parent
-PHOTOS = "s3://bucket/projects/p/datasets/d/tables/photos"
-SCORES = "s3://bucket/projects/p/datasets/d/tables/scores"
-LABELS = "s3://bucket/projects/p/datasets/d/tables/labels"
-UNREADABLE = "s3://bucket/projects/p/datasets/d/tables/unreadable"
-IMAGE_COLUMNS = {PHOTOS: ["image", "mask"]}
-
-# Each row's detail, in the list's order.
-DETAILS = "() => [...document.querySelectorAll('#im-tables .tlc-table-list-detail')].map(cell => cell.textContent)"
-RUN = "() => [document.getElementById('im-run-btn').disabled, document.getElementById('im-run-why').textContent]"
-# The tables in the form the preset bar keeps as its draft.
-DRAFTED = """() => Object.keys(localStorage).filter(key => key.startsWith('tlc-preset-draft:'))
-  .map(key => JSON.parse(localStorage.getItem(key)).values.table_urls.join())"""
+from tlc_plugin_image_metrics.metrics import METRICS, RECOMMENDED
 
 
-def test_a_table_without_image_columns_stays_listed_and_keeps_compute_metrics_off(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_page_and_the_tool_are_the_request_model() -> None:
+    assert request_page_problems(PLUGIN_DIR) == []
+
+
+def test_the_page_lists_its_jobs_under_the_form() -> None:
+    page = (PLUGIN_DIR / "ui.html").read_text(encoding="utf-8")
+    assert page.index("data-start") < page.index('<tlc-job-list heading="Image metrics jobs">')
+
+
+# What the page shows: each row's image columns, the chosen metrics and their count, the facts line, and why each
+# selection button is off.
+SHOWN = """() => ({
+  rows: [...document.querySelectorAll('#image-metrics-tables .tlc-table-list-detail')]
+    .map(cell => cell.textContent.trim()),
+  metrics: [...document.querySelectorAll('.image-metrics-metric-card.selected')].map(card => card.dataset.metricId),
+  count: document.getElementById('image-metrics-selected-count').textContent,
+  facts: document.getElementById('image-metrics-facts').textContent,
+  gates: ['all', 'none', 'recommended'].map(which => document.getElementById('image-metrics-select-' + which).title),
+})"""
+# Each metric's card is a button that says whether its metric is chosen.
+CARDS = """() => [...document.querySelectorAll('.image-metrics-metric-card')].every(card => card.tagName === 'BUTTON'
+  && card.type === 'button' && card.getAttribute('aria-pressed') === String(card.classList.contains('selected')))"""
+FACTS = "() => document.getElementById('image-metrics-facts').textContent"
+WAITS = "() => document.querySelector('[data-start]').disabled && document.querySelector('[data-start]').title"
+READY = "() => !document.querySelector('[data-start]').disabled"
+# The preset bar has its list, and has opened the form on a draft or the defaults.
+PRESETS = "() => !document.getElementById('image-metrics-presets-select').disabled"
+EXACTLY_RECOMMENDED = "Nothing to select: exactly the recommended metrics are selected."
+
+
+def _rows(*details: str) -> str:
+    return f"() => ({SHOWN})().rows.join('|') === {'|'.join(details)!r}"
+
+
+def _card(metric: str) -> str:
+    return f'.image-metrics-metric-card[data-metric-id="{metric}"]'
+
+
+@pytest.fixture(autouse=True)
+def _no_saved_presets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sdk_config_store, "CONFIG_ROOT", tmp_path / "configs")
-    monkeypatch.setattr(tlc_plugin_image_metrics, "_detect_image_columns", _detect)
-    context = {"resourceType": "table", "resourceUrls": [PHOTOS, SCORES]}
-    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
-        page.frame.wait_for_function(f"() => ({DETAILS})().join('|') === 'image mask|No image columns'")
-        page.frame.wait_for_function("() => document.querySelectorAll('.im-metric-card.selected').length")
-        assert page.frame.evaluate(RUN) == [True, "Remove scores to enable Compute Metrics: it has no image columns."]
 
-        page.set("#im-tables", [PHOTOS, GONE_TABLE])
-        assert page.frame.evaluate(RUN) == [True, "table was not found. Remove it from the list."]
 
-        # A table listed while the page waits for its columns: Compute Metrics turns off when they come.
-        page.set("#im-tables", [PHOTOS, LABELS])
-        page.frame.wait_for_function(f"() => ({RUN})()[1].startsWith('Remove labels')")
+def test_the_page_shows_each_tables_image_columns_and_starts_a_job(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _photos(), _scans(), _Table(SCORES))
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.frame.wait_for_function(WAITS)
+        assert page.start_button()[2] == "Add a table to enable Compute Metrics."
+        shown = page.frame.evaluate(SHOWN)
+        assert (shown["metrics"], shown["count"], shown["facts"]) == (RECOMMENDED, "6", "")
+        assert shown["gates"] == ["", "", EXACTLY_RECOMMENDED]
 
-        # Columns the plugin can't read are the job's to find: they don't keep Compute Metrics off.
-        page.set("#im-tables", [PHOTOS, UNREADABLE])
-        page.frame.wait_for_function(f"() => ({DETAILS})().join('|') === 'image mask|detected at run'")
-        assert page.frame.evaluate(RUN) == [False, ""]
+        page.frame.wait_for_function(PRESETS)
+        page.set("#image-metrics-tables", [PHOTOS, SCORES])
+        page.frame.wait_for_function(_rows("image", "No image columns"))
+        refused = "Tables: Table 2 (scores) has no image columns: remove it, or choose a table with images"
+        page.frame.wait_for_function(f"() => document.querySelector('[data-start]').title === {refused!r}")
+        assert page.start_button() == (True, refused, refused)
+        assert page.frame.evaluate(FACTS) == "", "no facts of tables that can't be measured"
 
-        page.set("#im-tables", [PHOTOS])
-        assert page.frame.evaluate(RUN) == [False, ""]
-        page.frame.wait_for_function(f"() => ({DRAFTED})().includes({PHOTOS!r})")
-        page.frame.click("#im-run-btn")
-        page.frame.wait_for_function("() => document.getElementById('im-log').textContent.includes('Queued')")
-        [body] = page.started()
-        assert {key: body[key] for key in ("table_url", "image_columns", "output_name")} == {
-            "table_url": PHOTOS,
-            "image_columns": ["image", "mask"],
-            "output_name": "photos-metrics",
-        }
-        detected = [path for _, path, _ in page.requests if path.startswith("/detect-columns")]
-        assert len(detected) == 5, "each table's columns are asked for once"
+        page.set("#image-metrics-tables", [PHOTOS, GONE])
+        page.frame.wait_for_function(_rows("image", "can't be opened"))
+
+        page.set("#image-metrics-tables", [PHOTOS, SCANS])
+        page.frame.wait_for_function(FACTS)
+        shown = page.frame.evaluate(SHOWN)
+        assert shown["rows"] == ["image", "front back"]
+        assert shown["facts"] == "Makes photos-metrics, scans-metrics: 8 images to measure."
+
+        page.frame.click("#image-metrics-select-none")
+        page.frame.wait_for_function("() => document.querySelector('[data-start]').title.startsWith('Metrics')")
+        assert page.start_button()[2] == "Metrics: Select at least one metric"
+        shown = page.frame.evaluate(SHOWN)
+        assert (shown["metrics"], shown["count"]) == ([], "0")
+        assert shown["gates"] == ["", "Nothing to clear: no metric is selected.", ""]
+
+        page.frame.click("#image-metrics-select-all")
+        shown = page.frame.evaluate(SHOWN)
+        assert shown["count"] == str(len(METRICS))
+        assert shown["gates"] == ["Nothing to select: every metric is already selected.", "", ""]
+
+        page.frame.click("#image-metrics-select-none")
+        for metric in ("entropy", "mean_red", "contrast"):
+            page.frame.click(_card(metric))
+        page.frame.click(_card("contrast"))
+        assert page.frame.evaluate(SHOWN)["metrics"] == ["mean_red", "entropy"], "in the catalog's order"
+        assert page.frame.evaluate(CARDS)
+        page.set("#image-metrics-output-name-suffix", "q")
+        page.frame.wait_for_function(
+            "() => document.getElementById('image-metrics-facts').textContent.includes('photos-q')"
+        )
+        page.frame.click("[data-start]")
+        page.frame.wait_for_function(READY)
+        assert page.started() == [
+            {
+                "table_urls": [PHOTOS, SCANS],
+                "metric_ids": "mean_red\nentropy",
+                "output_name_suffix": "q",
+                "config_id": "",
+            }
+        ], "the run body is the page's fields, nothing else"
         assert page.errors == []
 
 
-def _detect(url: str) -> list[str]:
-    if url == UNREADABLE:
-        message = "the table can't be read"
-        raise OSError(message)
-    return IMAGE_COLUMNS.get(url, [])
+def test_a_table_whose_columns_cant_be_read_says_so_in_its_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _photos(), _scans())
+    _scans_columns_cant_be_read(monkeypatch)
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.frame.wait_for_function(PRESETS)
+        page.set("#image-metrics-tables", [PHOTOS, SCANS])
+        page.frame.wait_for_function(_rows("image", "columns not read"))
+        assert page.start_button()[2].startswith("Tables: Table 2 (scans): its columns could not be read: try again")
+        assert page.errors == []
+
+
+def test_a_table_added_before_the_presets_have_loaded_stays(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _photos())
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.set("#image-metrics-tables", [PHOTOS])
+        page.frame.wait_for_function(PRESETS)
+        page.frame.wait_for_function(_rows("image"))
+        assert page.frame.evaluate("() => document.getElementById('image-metrics-tables').value") == [PHOTOS]
+        assert page.errors == []
+
+
+def test_a_page_opened_for_tables_lists_them_with_their_image_columns(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _photos(), _Table(SCORES))
+    context = {"resourceType": "table", "resourceUrls": [PHOTOS, SCORES]}
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
+        page.frame.wait_for_function(_rows("image", "No image columns"))
+        assert page.start_button()[2].startswith("Tables: Table 2 (scores) has no image columns")
+        assert page.checked()[-1]["table_urls"] == [PHOTOS, SCORES]
+        assert page.errors == []
+
+
+def test_a_preset_fills_the_form_and_the_run_names_it_while_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tlc_plugin_image_metrics.config_store import ImageMetricsConfig, config_store
+
+    _fake_tlc(monkeypatch, _photos(), _scans())
+    preset = ImageMetricsConfig(
+        name="Sharp", metric_ids=["sharpness", "entropy"], output_name_suffix="sharp", table_urls=[SCANS]
+    )
+    saved = config_store().save_config(preset)
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.frame.wait_for_function(PRESETS)
+        page.frame.select_option("#image-metrics-presets-select", saved.id)
+        page.frame.wait_for_function(FACTS)
+        shown = page.frame.evaluate(SHOWN)
+        assert (shown["rows"], shown["metrics"], shown["count"]) == (["front back"], ["sharpness", "entropy"], "2")
+        assert shown["facts"] == "Makes scans-sharp: 6 images to measure."
+
+        page.frame.click("[data-start]")
+        page.frame.wait_for_function(READY)
+        page.frame.click(_card("contrast"))
+        page.frame.wait_for_function(READY)
+        page.frame.click("[data-start]")
+        page.frame.wait_for_function(READY)
+        first, edited = page.started()
+        assert first == {
+            "table_urls": [SCANS],
+            "metric_ids": "sharpness\nentropy",
+            "output_name_suffix": "sharp",
+            "config_id": saved.id,
+        }
+        assert (edited["metric_ids"], edited["config_id"]) == ("sharpness\ncontrast\nentropy", ""), "a changed form"
+        assert page.errors == []
+
+
+# Whether Reset shows: "hidden" while the form is as the page started.
+RESET = "() => document.querySelector('.plugin-page-reset').style.visibility"
+# The preset bar's drafts in this browser: the tables of each.
+DRAFTS = """() => Object.keys(localStorage).filter(key => key.startsWith('tlc-preset-draft:'))
+  .map(key => JSON.parse(localStorage.getItem(key)).values.table_urls)"""
+
+
+def test_a_kept_page_keeps_its_form_and_reset_drops_the_draft(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _photos())
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, capabilities=["keep"]) as page:
+        page.frame.wait_for_function(PRESETS)
+        assert page.frame.evaluate(RESET) == "hidden", "a page as it started"
+        page.set("#image-metrics-tables", [PHOTOS])
+        page.frame.click(_card("mean_red"))
+        page.set("#image-metrics-output-name-suffix", "q")
+        page.hub.wait_for_function("() => window.kept && window.kept.output_name_suffix === 'q'")
+        kept = page.kept()
+        assert kept is not None
+        assert {key: kept[key] for key in ("table_urls", "metric_ids", "output_name_suffix")} == {
+            "table_urls": [PHOTOS],
+            "metric_ids": "brightness\nsharpness\nnoise_estimate\ncontrast\nsaturation\nmean_red\nentropy",
+            "output_name_suffix": "q",
+        }
+        assert page.frame.evaluate(RESET) == ""
+        page.frame.wait_for_function(f"() => ({DRAFTS})().length")
+        assert page.frame.evaluate(DRAFTS) == [[PHOTOS]]
+
+        page.frame.click(".plugin-page-reset")
+        assert page.frame.evaluate(DRAFTS) == [], "Reset starts the page over, not on its draft"
+        assert page.errors == []
+
+
+def test_a_kept_page_comes_back_as_it_was_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _photos(), _scans())
+    kept = {"table_urls": [SCANS], "metric_ids": "entropy", "output_name_suffix": "q"}
+    context = {"resourceType": "table", "resourceUrls": [PHOTOS]}
+    with (
+        PluginHarness.from_manifest(PLUGIN_DIR) as harness,
+        open_page(harness, context=context, capabilities=["keep"], state=kept) as page,
+    ):
+        page.frame.wait_for_function(PRESETS)
+        page.frame.wait_for_function(FACTS)
+        shown = page.frame.evaluate(SHOWN)
+        assert (shown["rows"], shown["metrics"], shown["count"]) == (["front back"], ["entropy"], "1")
+        assert shown["facts"] == "Makes scans-q: 6 images to measure."
+        assert (
+            page.frame.evaluate("() => document.getElementById('image-metrics-presets-select').value") == "__custom__"
+        ), "the preset bar opened on the form as it came back: the defaults, changed"
+        assert page.frame.evaluate(RESET) == ""
+        assert page.errors == []

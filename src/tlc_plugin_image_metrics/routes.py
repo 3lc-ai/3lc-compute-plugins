@@ -1,14 +1,10 @@
 # Copyright 2026 3LC Inc.
 # SPDX-License-Identifier: Apache-2.0
-"""Custom routes for the Image Metrics plugin, as relative Litestar route handlers.
+"""Image Metrics' saved presets, as relative Litestar route handlers.
 
-Returned by ``ImageMetricsPlugin.get_route_handlers()`` and served by the plugin's
-own app (in-process for host mode, reverse-proxied for venv) under
-``/api/plugins/image-metrics/`` — no static node on the main app, so nothing shadows
-the generic ``/run`` route. Job submission / cancellation / queue state stay
-host-managed via ``/api/plugins/<id>/run`` + ``/api/plugins/jobs`` and the unified
-``run_job`` contract. Handlers are ``def`` (Litestar runs them in a threadpool)
-because they touch the config store and the ``tlc`` SDK, which block.
+Returned by ``ImageMetricsPlugin.get_route_handlers()`` and served by the plugin's own app under
+``/api/plugins/image-metrics/``: the preset bar's list, save, get and delete. Jobs, their check and their list are
+the host's. Handlers are ``def`` (Litestar runs them in a threadpool) because the config store blocks.
 """
 
 from __future__ import annotations
@@ -16,7 +12,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
-from litestar import Request, Response, get, post
+from litestar import Response, get, post
 from litestar.params import FromPath
 
 if TYPE_CHECKING:
@@ -24,32 +20,7 @@ if TYPE_CHECKING:
 
 
 def get_route_handlers() -> list[BaseRouteHandler]:
-    """Build Image Metrics' custom route handlers (fresh per call, for per-app registration)."""
-
-    @get("/metrics", sync_to_thread=False)
-    def list_metrics() -> list[dict[str, Any]]:
-        from tlc_plugin_image_metrics.metrics import METRICS
-
-        return [
-            {
-                "id": m.id,
-                "name": m.name,
-                "description": m.description,
-                "category": m.category,
-                "icon": m.icon,
-                "unit": m.unit,
-            }
-            for m in METRICS
-        ]
-
-    @get("/detect-columns", sync_to_thread=True)
-    def detect_columns(request: Request[Any, Any, Any]) -> Response[dict[str, Any]]:
-        from tlc_plugin_image_metrics import _detect_image_columns
-
-        url = request.query_params.get("url", "")
-        if not url:
-            return Response({"error": "url is required"}, status_code=400)
-        return Response({"image_columns": _detect_image_columns(url)})
+    """Build Image Metrics' preset routes (fresh per call, for per-app registration)."""
 
     @get("/configs", sync_to_thread=True)
     def list_configs() -> list[dict[str, Any]]:
@@ -96,8 +67,6 @@ def get_route_handlers() -> list[BaseRouteHandler]:
         return {"error": "Not found"}
 
     return [
-        list_metrics,
-        detect_columns,
         list_configs,
         save_config,
         get_config,

@@ -24,8 +24,9 @@ class MetricDef:
     name: str
     description: str
     category: str
-    icon: str
     unit: str = ""
+    #: One of the metrics a quick start selects (Recommended, and the default of a request).
+    recommended: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -39,14 +40,13 @@ METRICS: list[MetricDef] = [
         name="Brightness",
         description="Mean luminance (0-255). Detects over/underexposed images that can confuse models.",
         category="Brightness & Exposure",
-        icon="☀️",
+        recommended=True,
     ),
     MetricDef(
         id="overexposure",
         name="Overexposure",
         description="Fraction of near-white pixels (>240). High values indicate washed-out images with lost detail.",
         category="Brightness & Exposure",
-        icon="🔆",
         unit="%",
     ),
     MetricDef(
@@ -54,7 +54,6 @@ METRICS: list[MetricDef] = [
         name="Underexposure",
         description="Fraction of near-black pixels (<15). High values indicate dark images where features are hidden.",
         category="Brightness & Exposure",
-        icon="🌑",
         unit="%",
     ),
     MetricDef(
@@ -62,7 +61,6 @@ METRICS: list[MetricDef] = [
         name="Dynamic Range",
         description="Difference between 95th and 5th percentile intensity. Low range means flat, low-contrast images.",
         category="Brightness & Exposure",
-        icon="▤",
     ),
     # ── Sharpness & Noise ──
     MetricDef(
@@ -71,14 +69,14 @@ METRICS: list[MetricDef] = [
         description="Laplacian variance — measures edge strength. "
         "Low values indicate blurry images that hurt model performance.",
         category="Sharpness & Noise",
-        icon="◇",
+        recommended=True,
     ),
     MetricDef(
         id="noise_estimate",
         name="Noise Estimate",
         description="Estimated sensor noise via median absolute deviation. High noise degrades feature extraction.",
         category="Sharpness & Noise",
-        icon="📡",
+        recommended=True,
     ),
     MetricDef(
         id="edge_density",
@@ -86,7 +84,6 @@ METRICS: list[MetricDef] = [
         description="Fraction of pixels that are edges (Canny). "
         "Useful for detecting overly simple or overly complex scenes.",
         category="Sharpness & Noise",
-        icon="✏️",
         unit="%",
     ),
     # ── Color ──
@@ -95,21 +92,20 @@ METRICS: list[MetricDef] = [
         name="Contrast",
         description="Standard deviation of luminance. Low contrast images lack visual discriminability.",
         category="Color",
-        icon="🎚️",
+        recommended=True,
     ),
     MetricDef(
         id="saturation",
         name="Saturation",
         description="Mean HSV saturation (0-255). Low saturation often means grayscale or washed-out color.",
         category="Color",
-        icon="🎨",
+        recommended=True,
     ),
     MetricDef(
         id="colorfulness",
         name="Colorfulness",
         description="Hasler & Süsstrunk colorfulness metric. Quantifies how vivid and varied the colors are.",
         category="Color",
-        icon="🌈",
     ),
     MetricDef(
         id="mean_red",
@@ -117,7 +113,6 @@ METRICS: list[MetricDef] = [
         description="Mean of the red channel (0-255). Next to green and blue, reveals color casts "
         "and images saved in BGR order.",
         category="Color",
-        icon="🔴",
     ),
     MetricDef(
         id="mean_green",
@@ -125,7 +120,6 @@ METRICS: list[MetricDef] = [
         description="Mean of the green channel (0-255). Next to red and blue, reveals color casts "
         "such as green-tinted lighting.",
         category="Color",
-        icon="🟢",
     ),
     MetricDef(
         id="mean_blue",
@@ -133,7 +127,6 @@ METRICS: list[MetricDef] = [
         description="Mean of the blue channel (0-255). Next to red and green, reveals color casts "
         "such as an underwater tint.",
         category="Color",
-        icon="🔵",
     ),
     # ── Information ──
     MetricDef(
@@ -141,8 +134,8 @@ METRICS: list[MetricDef] = [
         name="Entropy",
         description="Shannon entropy of the grayscale histogram. Higher entropy = more information content.",
         category="Information",
-        icon="🧮",
         unit="bits",
+        recommended=True,
     ),
     # ── Geometry ──
     MetricDef(
@@ -150,7 +143,6 @@ METRICS: list[MetricDef] = [
         name="Width",
         description="Image width in pixels. Useful for finding images that differ from the expected resolution.",
         category="Geometry",
-        icon="↔️",
         unit="px",
     ),
     MetricDef(
@@ -158,7 +150,6 @@ METRICS: list[MetricDef] = [
         name="Height",
         description="Image height in pixels. Useful for finding images that differ from the expected resolution.",
         category="Geometry",
-        icon="↕️",
         unit="px",
     ),
     MetricDef(
@@ -166,14 +157,12 @@ METRICS: list[MetricDef] = [
         name="Aspect Ratio",
         description="Width / height. Extreme ratios may need special padding/cropping during training.",
         category="Geometry",
-        icon="📐",
     ),
     MetricDef(
         id="area",
         name="Area",
         description="Total pixel count (width × height). Useful for finding unusually small or large images.",
         category="Geometry",
-        icon="📏",
         unit="px",
     ),
 ]
@@ -181,6 +170,7 @@ METRICS: list[MetricDef] = [
 METRIC_BY_ID: dict[str, MetricDef] = {m.id: m for m in METRICS}
 ALL_METRIC_IDS: list[str] = [m.id for m in METRICS]
 CATEGORIES: list[str] = list(dict.fromkeys(m.category for m in METRICS))
+RECOMMENDED: list[str] = [m.id for m in METRICS if m.recommended]
 
 
 # ---------------------------------------------------------------------------
@@ -324,30 +314,8 @@ def compute_area(img: Image.Image, **_: Any) -> float:
     return float(w * h)
 
 
-# ---------------------------------------------------------------------------
-# Dispatch table
-# ---------------------------------------------------------------------------
-
-_COMPUTE_FNS: dict[str, Any] = {
-    "brightness": compute_brightness,
-    "overexposure": compute_overexposure,
-    "underexposure": compute_underexposure,
-    "dynamic_range": compute_dynamic_range,
-    "sharpness": compute_sharpness,
-    "noise_estimate": compute_noise_estimate,
-    "edge_density": compute_edge_density,
-    "contrast": compute_contrast,
-    "saturation": compute_saturation,
-    "colorfulness": compute_colorfulness,
-    "mean_red": compute_mean_red,
-    "mean_green": compute_mean_green,
-    "mean_blue": compute_mean_blue,
-    "entropy": compute_entropy,
-    "width": compute_width,
-    "height": compute_height,
-    "aspect_ratio": compute_aspect_ratio,
-    "area": compute_area,
-}
+# Each metric's function is compute_<id>: a metric without one fails at import.
+_COMPUTE_FNS: dict[str, Any] = {m.id: globals()[f"compute_{m.id}"] for m in METRICS}
 
 
 def compute_metrics_for_image(
@@ -373,11 +341,8 @@ def compute_metrics_for_image(
 
     results: dict[str, float] = {}
     for mid in metric_ids:
-        fn = _COMPUTE_FNS.get(mid)
-        if fn is None:
-            continue
         try:
-            results[mid] = fn(img=img, gray=gray, rgb=rgb)
+            results[mid] = _COMPUTE_FNS[mid](img=img, gray=gray, rgb=rgb)
         except Exception:
             results[mid] = float("nan")
     return results

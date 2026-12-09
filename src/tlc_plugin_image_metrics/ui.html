@@ -2,17 +2,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Image Metrics — self-contained plugin UI fragment -->
 <style>
-/* ── Image Metrics-specific styles ── */
+/* Image Metrics-specific styles. Classes start with the plugin's prefix: the fragment shares the Hub page. */
 
 /* Metric grid — responsive card grid */
-.im-metric-grid {
+.image-metrics-metric-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 10px;
 }
 
 /* Metric card — selectable */
-.im-metric-card {
+.image-metrics-metric-card {
   display: flex; align-items: flex-start; gap: 10px;
   font: inherit; text-align: left;
   padding: 14px; border-radius: var(--radius, 6px);
@@ -21,61 +21,62 @@
   transition: border-color .15s, background .15s, box-shadow .15s;
   user-select: none;
 }
-.im-metric-card:hover {
+.image-metrics-metric-card:hover {
   border-color: var(--accent);
   background: var(--row-hover-bg);
 }
-.im-metric-card.selected {
+.image-metrics-metric-card.selected {
   border-color: var(--selection-border, var(--golden-border));
   background: var(--row-selected-bg, var(--accent-light));
 }
-.im-metric-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.im-metric-card .info { flex: 1; min-width: 0; }
-.im-metric-card .name {
+.image-metrics-metric-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.image-metrics-metric-card .info { flex: 1; min-width: 0; }
+.image-metrics-metric-card .name {
   font-size: 12px; font-weight: 600; color: var(--text);
   display: flex; align-items: center; gap: 5px;
 }
-.im-metric-card .name .check {
+.image-metrics-metric-card .name .check {
   width: 14px; height: 14px; border-radius: 3px;
   border: 1.5px solid var(--border); display: inline-flex;
   align-items: center; justify-content: center;
   font-size: 9px; color: transparent; transition: all .15s;
   flex-shrink: 0;
 }
-.im-metric-card.selected .name .check {
+.image-metrics-metric-card.selected .name .check {
   background: var(--accent); border-color: var(--accent);
   color: var(--bg-card);
 }
-.im-metric-card .desc {
+.image-metrics-metric-card .unit { font-size: 9px; color: var(--text-muted); font-weight: 400; }
+.image-metrics-metric-card .desc {
   display: block; font-size: 11px; color: var(--text-secondary); line-height: 1.5;
   margin-top: 3px;
 }
 
 /* Category header */
-.im-category {
+.image-metrics-category {
   font-size: 12px; font-weight: 600;
   color: var(--text-secondary);
   margin: 16px 0 8px; padding-bottom: 4px;
   border-bottom: 1px solid var(--border-light);
 }
-.im-category:first-child { margin-top: 0; }
+.image-metrics-category:first-child { margin-top: 0; }
 
 /* Selection bar */
-.im-select-bar {
+.image-metrics-select-bar {
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
   margin-bottom: 12px; font-size: 10px;
 }
-.im-select-bar .count {
+.image-metrics-select-bar .count {
   font-weight: 700; color: var(--text);
 }
-.im-select-bar button {
+.image-metrics-select-bar button {
   padding: 2px 8px; font-size: 9px;
 }
 
 /* A table's image columns, in its row of the table list */
-.im-cols-note { font-size: 9px; color: var(--text-muted); }
-.im-cols-note.error { color: var(--error); }
-.im-col-chip {
+.image-metrics-cols-note { font-size: 9px; color: var(--text-muted); }
+.image-metrics-cols-note.error { color: var(--error); }
+.image-metrics-col-chip {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 6px; border-radius: 3px;
   font-size: 9px; font-weight: 500;
@@ -83,62 +84,56 @@
   border: 1px solid var(--border); color: var(--text);
 }
 
-/* Log area override */
-.im-log-area { height: 120px; max-height: none; }
-.im-log-area div { padding: 1px 0; }
-
 /* One line kept free for Compute Metrics' reason, so the page does not move as it comes and goes. */
-.im-run-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
+.image-metrics-run-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
 </style>
 
-<div class="plugin-page plugin-workbench" id="im-page">
-<!-- Workflow heading -->
+<div class="plugin-page plugin-workbench" id="image-metrics-page">
 <header class="plugin-page-heading">
   <h1>Image metrics</h1>
   <p>Add image quality measurements to your tables.</p>
 </header>
 
-<!-- ── Running-job notice (seeded from the host's job list on mount) ── -->
-<div id="im-running-notice" class="alert alert-info" style="display:none;margin-bottom:16px"></div>
-
 <!-- ── Presets: the SDK's preset bar renders here (_tlcPluginPresets) ── -->
-<div id="im-presets"></div>
+<div id="image-metrics-presets"></div>
 
-<!-- ── Table Selection ──────────────────────────────────────── -->
+<!-- ── Tables ───────────────────────────────────────────────── -->
 <div class="card" style="margin-bottom:16px">
   <div class="card-header">
     <h3 style="margin:0;font-size:13px;font-weight:700">
-      <span class="plugin-section-number">1</span> Tables
+      <span class="plugin-section-number">1</span> <label for="image-metrics-tables">Tables</label>
     </h3>
   </div>
   <div class="card-body" style="padding:8px 16px">
     <!-- A row per table, with its image columns; the table field under the rows adds one. -->
-    <tlc-table-list id="im-tables" name="table_urls" placeholder="Paste a table URL or click Browse…"
+    <tlc-table-list id="image-metrics-tables" name="table_urls" placeholder="Paste a table URL or click Browse…"
       empty-text="Choose your first table below."></tlc-table-list>
-    <div class="form-help" style="margin-top:6px">Add more tables to process them together.</div>
+    <div class="form-help" style="margin-top:6px">Add more tables to measure them together.</div>
   </div>
 </div>
 
-<!-- ── Metric Selection ─────────────────────────────────────── -->
+<!-- ── Metrics ──────────────────────────────────────────────── -->
 <div class="card" style="margin-bottom:16px">
-  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between">
+  <div class="card-header">
     <h3 style="margin:0;font-size:13px;font-weight:700">
-      <span class="plugin-section-number">2</span> Metrics
+      <span class="plugin-section-number">2</span> <label for="image-metrics-metric-ids">Metrics</label>
     </h3>
   </div>
   <div class="card-body" style="padding:12px 16px">
-    <div class="im-select-bar">
-      <span class="count"><span id="im-selected-count">0</span> selected</span>
-      <button class="btn btn-xs btn-secondary" id="im-select-all" onclick="imSelectAll()" disabled>Select All</button>
-      <button class="btn btn-xs btn-secondary" id="im-select-none" onclick="imSelectNone()" disabled>Clear</button>
-      <button class="btn btn-xs btn-secondary" id="im-select-recommended" onclick="imSelectRecommended()" disabled>Recommended</button>
+    <div class="image-metrics-select-bar">
+      <span class="count"><span id="image-metrics-selected-count">0</span> selected</span>
+      <button type="button" class="btn btn-xs btn-secondary" id="image-metrics-select-all">Select All</button>
+      <button type="button" class="btn btn-xs btn-secondary" id="image-metrics-select-none">Clear</button>
+      <button type="button" class="btn btn-xs btn-secondary" id="image-metrics-select-recommended">Recommended</button>
     </div>
     <div class="form-help" style="margin-bottom:8px">Click <strong>Recommended</strong> for a quick start, or select individual metrics. Results are stored as new columns on an EditedTable.</div>
-    <div id="im-metrics-container"></div>
+    <!-- The chosen metrics, one id per line; the cards under it are how a person sees and edits them. -->
+    <textarea id="image-metrics-metric-ids" name="metric_ids" hidden></textarea>
+    <div id="image-metrics-metrics-container"></div>
   </div>
 </div>
 
-<!-- ── Output Config ────────────────────────────────────────── -->
+<!-- ── Output ───────────────────────────────────────────────── -->
 <div class="card" style="margin-bottom:16px">
   <div class="card-header">
     <h3 style="margin:0;font-size:13px;font-weight:700">
@@ -148,43 +143,26 @@
   <div class="card-body" style="padding:12px 16px">
     <div class="plugin-form-grid">
       <div>
-        <label class="form-label">Output Table Name Suffix</label>
-        <input type="text" id="im-output-name" class="form-control" placeholder="metrics (appended to each table name)" style="font-size:11px" value="metrics">
+        <label class="form-label" for="image-metrics-output-name-suffix">Output Table Name Suffix</label>
+        <input type="text" id="image-metrics-output-name-suffix" name="output_name_suffix" class="form-control"
+               placeholder="Appended to each table's name" style="font-size:11px">
         <div class="form-help">The suffix is appended to each input table name to create the output table (e.g. "train" becomes "train-metrics").</div>
+        <div class="form-help" id="image-metrics-facts"></div>
       </div>
     </div>
+    <!-- The preset the form is unchanged from, which the run stamps as used; set as the job starts. -->
+    <input type="text" id="image-metrics-config-id" name="config_id" hidden>
     <div class="plugin-action-bar">
-      <button id="im-run-btn" class="btn btn-primary" onclick="imRunMetrics()" aria-describedby="im-run-why" disabled>
+      <button type="button" class="btn btn-primary" data-start aria-describedby="image-metrics-run-why" disabled>
         Compute Metrics
       </button>
-      <button id="im-cancel-btn" class="btn btn-secondary" onclick="imCancelJob()" style="display:none">
-        Cancel
-      </button>
-      <span id="im-status-text" class="status-text"></span>
     </div>
-    <div id="im-run-why" class="text-sm text-muted im-run-why"></div>
+    <div id="image-metrics-run-why" class="text-sm text-muted image-metrics-run-why" data-start-why></div>
   </div>
 </div>
 
-<!-- ── Progress ──────────────────────────────────────────────── -->
-<div id="im-progress-card" class="card" style="margin-bottom:16px;display:none">
-  <div class="card-header">
-    <h3 style="margin:0;font-size:13px;font-weight:700">Progress</h3>
-  </div>
-  <div class="card-body" style="padding:12px 16px">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-      <span id="im-progress-label" style="font-size:10px;font-weight:600;color:var(--text)">Processing...</span>
-      <span id="im-progress-pct" style="font-size:10px;font-weight:700;color:var(--accent)">0%</span>
-    </div>
-    <div class="plugin-progress-wrap">
-      <div id="im-progress-bar" class="plugin-progress-bar" style="width:0%"></div>
-    </div>
-    <div id="im-log" class="plugin-log-area im-log-area" style="margin-top:10px"></div>
-  </div>
-</div>
-
-<!-- ── Results ───────────────────────────────────────────────── -->
-<div id="im-result-card" style="display:none;margin-top:12px"></div>
+<!-- Image Metrics' jobs: the ones under way and the last that ended, each with its progress, what it did, Open and Stop. -->
+<tlc-job-list heading="Image metrics jobs"></tlc-job-list>
 
 </div><!-- /plugin-page -->
 
@@ -192,715 +170,209 @@
 (function() {
   'use strict';
 
-  /* ── State ── */
-  var COMPUTE_URL = '';
-  var selectedMetrics = {};
-  var allMetrics = [];
-  var tables = document.getElementById('im-tables');
-  // Each listed table's image columns: a list once the plugin has looked, 'detecting' meanwhile, null when it could
-  // not (the job detects them when it runs). Asked once per table for the page's life.
-  var imageColumns = Object.create(null);
-  var columnCells = Object.create(null);  // a table's URL → its row's detail cell in the list
-  var runJobs = [];       // this page's jobs, a record each (_newJobRecord)
-  var cancelRequested = false;  // Cancel was clicked during this run
-  var earlyEvents = [];   // the plugin's events for a job no record knows the id of yet
-  var metricsState = 'loading';  // the metric list: 'loading', 'ok' or 'error'
-  var imBusy = false;            // a job of this plugin runs, started here or found running on mount
+  var API = window.PLUGIN_API;
+  var page = document.getElementById('image-metrics-page');
+  var tables = document.getElementById('image-metrics-tables');
+  var metricsField = document.getElementById('image-metrics-metric-ids');  // the chosen metrics, one id per line
+  var suffixField = document.getElementById('image-metrics-output-name-suffix');
+  var METRICS = window.imMetrics;  // the plugin's metrics, in the page as it is served
+  var RECOMMENDED = METRICS.filter(function(m) { return m.recommended; }).map(function(m) { return m.id; });
 
-  /* ── Recommended metrics for "quick start" ── */
-  var RECOMMENDED = ['brightness', 'sharpness', 'contrast', 'noise_estimate', 'entropy', 'saturation'];
-
-  /* ── Presets: the SDK's preset bar (SDK guide → Presets). A run never saves one. ── */
-  function imDefaultFormData() {
-    return { metric_ids: RECOMMENDED.slice(), output_name_suffix: 'metrics', table_urls: [] };
+  function el(tag, cls, text) {
+    var made = document.createElement(tag);
+    made.className = cls;
+    made.textContent = text;
+    return made;
   }
 
-  function imCollectFormData() {
-    return {
-      metric_ids: Object.keys(selectedMetrics),
-      output_name_suffix: (document.getElementById('im-output-name').value || 'metrics').trim(),
-      table_urls: tables.value,
-    };
+  function fire(field) {
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  function imApplyFormData(values) {
-    values = values || {};
-    document.getElementById('im-output-name').value = values.output_name_suffix || 'metrics';
-    selectedMetrics = {};
-    (values.metric_ids || []).forEach(function(id) { selectedMetrics[id] = true; });
-    _refreshCards();
-    tables.value = values.table_urls || [];
-    _updateState();
+  function plural(n, word) { return n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's'); }
+
+  /* ── The metrics: a card each, over the one field that holds the chosen ids ── */
+  function chosen() { return metricsField.value.split('\n').filter(Boolean); }
+
+  function choose(ids) {
+    metricsField.value = ids.join('\n');
+    fire(metricsField);
   }
 
-  // The tables the plugin was opened with: the action button's, or ?table= / ?url=. They replace
-  // the preset's tables for the page's life.
-  function imContextInputs() {
-    var ctx = (typeof PLUGIN_API !== 'undefined' && PLUGIN_API.context) ? PLUGIN_API.context : {};
-    var urls = (ctx.resourceUrls || []).slice();
-    if (!urls.length) {
-      var params = new URLSearchParams(window.location.search);
-      urls = params.getAll('table').filter(Boolean);
-      if (!urls.length) {
-        var single = params.get('url') || '';
-        if (single) urls = [single];
+  // The catalog's ids that `keep` keeps, in the catalog's order.
+  function idsWhere(keep) {
+    return METRICS.filter(keep).map(function(m) { return m.id; });
+  }
+
+  function drawGrid() {
+    var container = document.getElementById('image-metrics-metrics-container');
+    var grids = {};
+    METRICS.forEach(function(m) {
+      if (!grids[m.category]) {
+        container.appendChild(el('div', 'image-metrics-category', m.category));
+        grids[m.category] = container.appendChild(el('div', 'image-metrics-metric-grid', ''));
       }
+      var card = grids[m.category].appendChild(el('button', 'image-metrics-metric-card', ''));
+      card.type = 'button';
+      card.dataset.metricId = m.id;
+      var info = card.appendChild(el('span', 'info', ''));
+      var name = info.appendChild(el('span', 'name', ''));
+      name.appendChild(el('span', 'check', '✓')).setAttribute('aria-hidden', 'true');
+      name.appendChild(document.createTextNode(' ' + m.name));
+      if (m.unit) name.appendChild(el('span', 'unit', '(' + m.unit + ')'));
+      info.appendChild(el('span', 'desc', m.description));
+      card.addEventListener('click', function() {
+        var ids = chosen();
+        choose(idsWhere(function(other) { return (other.id === m.id) !== (ids.indexOf(other.id) >= 0); }));
+      });
+    });
+  }
+
+  // The cards, the count and the selection buttons, as the field holds the metrics. Select All, Clear and
+  // Recommended are disabled while they would change nothing, saying so in their tooltips.
+  function drawChosen() {
+    var ids = chosen();
+    Array.prototype.forEach.call(document.querySelectorAll('.image-metrics-metric-card'), function(card) {
+      var on = ids.indexOf(card.dataset.metricId) >= 0;
+      card.classList.toggle('selected', on);
+      card.setAttribute('aria-pressed', String(on));
+    });
+    document.getElementById('image-metrics-selected-count').textContent = ids.length;
+    var same = function(list) { return list.slice().sort().join() === ids.slice().sort().join(); };
+    gate('image-metrics-select-all', same(idsWhere(function() { return true; })) ? 'Nothing to select: every metric is already selected.' : '');
+    gate('image-metrics-select-none', ids.length ? '' : 'Nothing to clear: no metric is selected.');
+    gate('image-metrics-select-recommended', same(RECOMMENDED) ? 'Nothing to select: exactly the recommended metrics are selected.' : '');
+  }
+
+  function gate(id, reason) {
+    var button = document.getElementById(id);
+    button.disabled = !!reason;
+    button.title = reason;
+  }
+
+  document.getElementById('image-metrics-select-all').addEventListener('click', function() {
+    choose(idsWhere(function() { return true; }));
+  });
+  document.getElementById('image-metrics-select-none').addEventListener('click', function() { choose([]); });
+  document.getElementById('image-metrics-select-recommended').addEventListener('click', function() { choose(RECOMMENDED); });
+  metricsField.addEventListener('input', drawChosen);
+
+  /* ── The tables: the Hub's table list, each row with what the check found of its table ── */
+  // What the last answer of the check that listed a table found of it: its rows (null: it can't be opened) and
+  // its image columns (null: they could not be read).
+  var found = Object.create(null);
+  var asking = true;  // no answer of the check holds for the form as it is
+
+  function drawRow(url, cell) {
+    var table = found[url], columns = table && table.columns;
+    cell.textContent = '';
+    if (!table) {
+      if (asking) cell.appendChild(el('span', 'image-metrics-cols-note', 'detecting…'));
+    } else if (table.rows === null) {
+      cell.appendChild(el('span', 'image-metrics-cols-note error', 'can\'t be opened'));
+    } else if (columns === null) {
+      cell.appendChild(el('span', 'image-metrics-cols-note error', 'columns not read'));
+    } else if (!columns.length) {
+      cell.appendChild(el('span', 'image-metrics-cols-note error', 'No image columns'));
+    } else {
+      columns.forEach(function(column) {
+        cell.appendChild(el('span', 'image-metrics-col-chip', column));
+        cell.appendChild(document.createTextNode(' '));
+      });
     }
-    return urls.length ? { table_urls: urls } : null;
+  }
+
+  // What the check found: each table's image columns in its row, also when it refuses the tables, and the tables
+  // the job would make.
+  function drawFacts(verdict) {
+    var facts = (verdict && verdict.facts) || {};
+    asking = !verdict;
+    var columns = facts['image columns per table'];
+    if (columns) {
+      tables.value.forEach(function(url, i) { found[url] = { rows: facts['rows per table'][i], columns: columns[i] }; });
+    }
+    tables.rowDetail = drawRow;  // the list fills every row again
+    var made = verdict && verdict.ok ? facts['new tables'] : null;
+    document.getElementById('image-metrics-facts').textContent = made
+      ? 'Makes ' + made.join(', ') + ': ' + plural(facts.images, 'image') + ' to measure.' : '';
+  }
+
+  /* ── Presets: the SDK's preset bar (SDK guide → Presets) over the form's named fields. A run never saves one. ── */
+  // The bar opens the form on its draft or the defaults once its list has loaded. A form that changed before then
+  // (the runtime giving a kept page its form back, or a person's first edit) stays as it is.
+  var opening = true, edited = false;
+  page.addEventListener('input', function() { if (opening) edited = true; }, true);
+
+  function presetValues() {
+    var values = API.state.values();
+    return { metric_ids: chosen(), output_name_suffix: values.output_name_suffix, table_urls: values.table_urls };
+  }
+
+  function applyPreset(values) {
+    if (opening && edited) return;  // the form came back to a kept page, or was edited, before the bar opened it
+    [[tables, values.table_urls], [metricsField, values.metric_ids && values.metric_ids.join('\n')],
+     [suffixField, values.output_name_suffix]].forEach(function(pair) {
+      if (pair[1] === undefined) return;
+      pair[0].value = pair[1];
+      fire(pair[0]);
+    });
+  }
+
+  // Default settings: the model's defaults, as the form starts with them.
+  function presetDefaults() {
+    return { metric_ids: RECOMMENDED.slice(), output_name_suffix: suffixField.defaultValue, table_urls: [] };
+  }
+
+  // The tables the page was opened for: a new setup with them, never a draft.
+  function launchedTables() {
+    var urls = API.context.resourceType === 'table' ? API.context.resourceUrls || [] : [];
+    return urls.length ? { table_urls: urls.slice() } : null;
   }
 
   // The name a new preset gets unless the person types one: "6 metrics · 2026-10-27".
-  function imAutoName(values) {
+  function presetName(values) {
     var d = new Date();
     var dateStr = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    return (imPresetSummary(values)[0] || 'Image metrics') + ' \u00b7 ' + dateStr;
+    return (presetSummary(values)[0] || 'Image metrics') + ' · ' + dateStr;
   }
 
   // What the list shows after a preset's name: "6 metrics".
-  function imPresetSummary(values) {
+  function presetSummary(values) {
     var n = (values.metric_ids || []).length;
-    return [n ? n + ' metric' + (n !== 1 ? 's' : '') : ''];
+    return [n ? plural(n, 'metric') : ''];
   }
 
-  var imPresets = _tlcPluginPresets({
+  var presets = _tlcPluginPresets({
     pluginId: 'image-metrics',
     apiPath: '/api/plugins/image-metrics/configs',
-    mount: 'im-presets',
-    formRoot: 'im-page',
-    collect: imCollectFormData,
-    apply: imApplyFormData,
-    defaults: imDefaultFormData,
+    mount: 'image-metrics-presets',
+    formRoot: 'image-metrics-page',
+    collect: presetValues,
+    apply: applyPreset,
+    defaults: presetDefaults,
     inputs: ['table_urls'],
-    contextInputs: imContextInputs,
-    autoName: imAutoName,
-    summary: imPresetSummary,
-    legacyKey: 'im_selected_config',
+    contextInputs: launchedTables,
+    autoName: presetName,
+    summary: presetSummary,
   });
-  window.imPresets = imPresets;
 
-  /* ── Init ── */
-  function init() {
-    COMPUTE_URL = (typeof PLUGIN_API !== 'undefined')
-      ? PLUGIN_API.getConfig('compute_service_url') : '';
+  // The run names the preset the form is unchanged from, whose last use it records; '' otherwise. This runs before
+  // the runtime's own click, which starts the job with the form.
+  page.querySelector('[data-start]').addEventListener('click', function() {
+    document.getElementById('image-metrics-config-id').value = presets.presetId();
+  });
+  // Reset starts the page over, and the preset bar would open it on its draft again: Reset drops the draft first.
+  page.querySelector('.plugin-page-heading').addEventListener('click', function(event) {
+    if (event.target.closest('.plugin-page-reset')) presets.submitted();
+  });
 
-    if (!COMPUTE_URL) {
-      return;
-    }
-
-    tables.rowDetail = _describeTable;
-    _loadMetrics();
-    _listenForEvents();
-    _seedFromHost();
-    imGate();
-    var page = document.getElementById('im-page');
-    if (page) { page.addEventListener('input', imGate); page.addEventListener('change', imGate); }
-  }
-
-  /* ── Load metric definitions from backend ── */
-  function _loadMetrics() {
-    _apiFetch('/api/plugins/image-metrics/metrics')
-      .then(function(metrics) {
-        allMetrics = metrics;
-        metricsState = 'ok';
-        _renderMetricGrid(metrics);
-        imGate();
-        // The preset bar opens the form once the metric cards exist: as it was last left in this
-        // browser, else on Default settings (the recommended metrics), with the tables the plugin
-        // was opened with in place of its own. Opening replaces the list, so the tables added while
-        // the metrics were listed are added again once it has opened.
-        var early = tables.value;
-        imPresets.init().then(function() {
-          var opened = tables.value;
-          var added = early.filter(function(url) { return opened.indexOf(url) < 0; });
-          if (added.length) { tables.value = opened.concat(added); _updateState(); }
-        });
-      })
-      .catch(function(err) {
-        console.error('Failed to load metrics:', err);
-        metricsState = 'error';
-        imGate();
-      });
-  }
-
-  /* ── Render metric selection grid grouped by category ── */
-  function _renderMetricGrid(metrics) {
-    var container = document.getElementById('im-metrics-container');
-    if (!container) return;
-    container.innerHTML = '';
-
-    var categories = {};
-    metrics.forEach(function(m) {
-      if (!categories[m.category]) categories[m.category] = [];
-      categories[m.category].push(m);
-    });
-
-    Object.keys(categories).forEach(function(cat) {
-      var header = document.createElement('div');
-      header.className = 'im-category';
-      header.textContent = cat;
-      container.appendChild(header);
-
-      var grid = document.createElement('div');
-      grid.className = 'im-metric-grid';
-
-      categories[cat].forEach(function(m) {
-        var card = document.createElement('button');
-        card.type = 'button';
-        card.setAttribute('aria-pressed', String(!!selectedMetrics[m.id]));
-        card.className = 'im-metric-card' + (selectedMetrics[m.id] ? ' selected' : '');
-        card.dataset.metricId = m.id;
-        card.onclick = function() { _toggleMetric(m.id, card); };
-        card.innerHTML =
-          '<span class="info">' +
-            '<span class="name"><span class="check" aria-hidden="true">&#x2713;</span> ' + _esc(m.name) +
-              (m.unit ? ' <span style="font-size:9px;color:var(--text-muted);font-weight:400">(' + _esc(m.unit) + ')</span>' : '') +
-            '</span>' +
-            '<span class="desc">' + _esc(m.description) + '</span>' +
-          '</span>';
-        grid.appendChild(card);
-      });
-
-      container.appendChild(grid);
-    });
-  }
-
-  /* ── Toggle a metric selection ── */
-  function _toggleMetric(id, card) {
-    if (selectedMetrics[id]) {
-      delete selectedMetrics[id];
-      card.classList.remove('selected');
-    } else {
-      selectedMetrics[id] = true;
-      card.classList.add('selected');
-    }
-    card.setAttribute('aria-pressed', String(!!selectedMetrics[id]));
-    _updateState();
-    imPresets.changed();
-  }
-
-  function _updateState() {
-    if (imPresets) imPresets.changed();
-    var count = Object.keys(selectedMetrics).length;
-    var el = document.getElementById('im-selected-count');
-    if (el) el.textContent = count;
-    imGate();
-  }
-
-  /* ── What the buttons wait for (PBI 19074) ── */
-  // Why the metric list cannot be used yet, as what to do to enable `label`; '' once it is listed.
-  function _metricsBlocker(label) {
-    if (metricsState === 'loading') return 'Wait while the metrics are listed to enable ' + label + '.';
-    if (metricsState === 'error') return 'Reload the page to enable ' + label + ': the metrics could not be listed.';
-    return '';
-  }
-
-  // Why Compute Metrics cannot run yet, as what to do; '' when it can.
-  function imRunBlocker() {
-    if (imBusy) return 'Wait while the metrics are computed to enable Compute Metrics.';
-    var urls = tables.value;
-    if (!urls.length) return 'Add at least one table to enable Compute Metrics.';
-    if (!tables.checkValidity()) return tables.validationMessage;
-    var bare = urls.filter(_hasNoImageColumns)[0];
-    if (bare) return 'Remove ' + PLUGIN_API.format.tableName(bare) + ' to enable Compute Metrics: it has no image columns.';
-    var list = _metricsBlocker('Compute Metrics');
-    if (list) return list;
-    if (!Object.keys(selectedMetrics).length) {
-      return 'Select at least one metric, or click Recommended, to enable Compute Metrics.';
-    }
-    if (typeof PluginJobs === 'undefined') {
-      return 'Reload the page to enable Compute Metrics: the job tracker is unavailable.';
-    }
-    return '';
-  }
-
-  function _setGate(id, reason, disabled) {
-    var btn = document.getElementById(id);
-    if (!btn) return;
-    btn.disabled = disabled || !!reason;
-    btn.title = reason;
-  }
-
-  // Compute Metrics, disabled while it cannot run, with the reason in its tooltip and on the line under
-  // it; Select All, Clear and Recommended, disabled while they would change nothing, say so in theirs.
-  function imGate() {
-    var reason = imRunBlocker();
-    _setGate('im-run-btn', reason, imBusy);
-    var why = document.getElementById('im-run-why');
-    if (why) why.textContent = reason;
-
-    var ids = Object.keys(selectedMetrics);
-    var everyOne = allMetrics.length > 0 && ids.length === allMetrics.length &&
-      allMetrics.every(function(m) { return selectedMetrics[m.id]; });
-    var recommended = ids.slice().sort().join() === RECOMMENDED.slice().sort().join();
-    _setGate('im-select-all', _metricsBlocker('Select All') ||
-      (everyOne ? 'Nothing to select: every metric is already selected.' : ''));
-    _setGate('im-select-none', _metricsBlocker('Clear') ||
-      (ids.length ? '' : 'Nothing to clear: no metric is selected.'));
-    _setGate('im-select-recommended', _metricsBlocker('Recommended') ||
-      (recommended ? 'Nothing to select: exactly the recommended metrics are selected.' : ''));
-  }
-
-  /* ── Selection helpers ── */
-  window.imSelectAll = function() {
-    selectedMetrics = {};
-    allMetrics.forEach(function(m) { selectedMetrics[m.id] = true; });
-    _refreshCards();
-    imPresets.changed();
-  };
-
-  window.imSelectNone = function() {
-    selectedMetrics = {};
-    _refreshCards();
-    imPresets.changed();
-  };
-
-  window.imSelectRecommended = function() {
-    selectedMetrics = {};
-    RECOMMENDED.forEach(function(id) { selectedMetrics[id] = true; });
-    _refreshCards();
-    imPresets.changed();
-  };
-
-  function _refreshCards() {
-    var cards = document.querySelectorAll('.im-metric-card');
-    cards.forEach(function(card) {
-      var id = card.dataset.metricId;
-      card.setAttribute('aria-pressed', String(!!selectedMetrics[id]));
-      if (selectedMetrics[id]) {
-        card.classList.add('selected');
-      } else {
-        card.classList.remove('selected');
-      }
-    });
-    _updateState();
-  }
-
-  /* ── The tables: the Hub's table list, each row with its table's image columns ── */
-  // A row's detail: the table's image columns, asked of the plugin the first time the table is listed.
-  function _describeTable(url, cell) {
-    columnCells[url] = cell;
-    if (!(url in imageColumns)) {
-      imageColumns[url] = 'detecting';
-      _apiFetch('/api/plugins/image-metrics/detect-columns?url=' + encodeURIComponent(url))
-        .then(function(data) { imageColumns[url] = data.image_columns || []; }, function() { imageColumns[url] = null; })
-        .then(function() { _drawColumns(url); imGate(); });
-    }
-    _drawColumns(url);
-  }
-
-  function _drawColumns(url) {
-    var cell = columnCells[url], cols = imageColumns[url];
-    if (cols === 'detecting') cell.innerHTML = '<span class="im-cols-note">detecting…</span>';
-    else if (!cols) cell.innerHTML = '<span class="im-cols-note">detected at run</span>';
-    else if (!cols.length) cell.innerHTML = '<span class="im-cols-note error">No image columns</span>';
-    else cell.innerHTML = cols.map(function(c) { return '<span class="im-col-chip">' + _esc(c) + '</span>'; }).join(' ');
-  }
-
-  // A listed table the plugin found no image column in.
-  function _hasNoImageColumns(url) {
-    var cols = imageColumns[url];
-    return Array.isArray(cols) && !cols.length;
-  }
-
-  /* ═════════════════════════════════════════════════════════════
-     Run metrics — one job per table, side by side
-     ═════════════════════════════════════════════════════════════ */
-
-  window.imRunMetrics = function() {
-    if (imRunBlocker()) { imGate(); return; }
-    var metricIds = Object.keys(selectedMetrics);
-    var suffix = (document.getElementById('im-output-name').value || 'metrics').trim();
-
-    // Show progress
-    document.getElementById('im-progress-card').style.display = '';
-    document.getElementById('im-result-card').style.display = 'none';
-    document.getElementById('im-result-card').innerHTML = '';
-    imBusy = true;
-    imGate();
-    document.getElementById('im-cancel-btn').style.display = '';
-    document.getElementById('im-log').innerHTML = '';
-    _setProgress(0, 'Submitting...');
-    _setStatus('Submitting...');
-
-    // A record per table, all made before any start can answer.
-    var entries = tables.value.map(function(url) {
-      var cols = imageColumns[url];
-      return { url: url, name: PLUGIN_API.format.tableName(url), imageCols: Array.isArray(cols) ? cols : [] };
-    });
-    _beginRun(entries.map(function(entry) { return _newJobRecord(entry.name, null); }));
-
-    // Submit one job per table
-    entries.forEach(function(entry, i) {
-      var rec = runJobs[i];
-      var outputName = entry.name + '-' + suffix;
-      // Launch through the SDK's PluginJobs client. Attribute each job to ITS table's
-      // project (entries can span projects); an explicit project_name wins, and when
-      // the table is unknown PluginJobs falls back to the launch context's project.
-      var _t = (typeof TlcData !== 'undefined')
-        ? TlcData.getTables().find(function(t) { return t.url === entry.url; }) : null;
-      // run() listens before it starts the job, so a job that ends before its id is known still ends here.
-      PluginJobs.run('image-metrics', {
-        table_url: entry.url,
-        project_name: (_t && _t.project_name) || '',
-        metric_ids: metricIds,
-        image_columns: entry.imageCols,
-        output_name: outputName,
-        // The preset the form is unchanged from, so the run stamps its last use; '' otherwise.
-        config_id: imPresets.presetId(),
-      }, _jobHandlers(rec))
-      .then(function(data) {
-        if (!data || data.error) {
-          _addLog('Error for ' + entry.name + ': ' + ((data && data.error) || 'failed to start job'));
-        } else if (!data.job_id) {
-          // The host answers {status, provisioning} instead of a job while the
-          // plugin's environment is still being built (or its last build failed).
-          _addLog('Not started for ' + entry.name + ': ' + _notStartedMessage(data));
-        } else {
-          _addLog('Queued: ' + entry.name + ' (job ' + data.job_id.substring(0, 8) + ')');
-          _setJobId(rec, data.job_id);
-          // Cancel was clicked while this job was being started.
-          if (cancelRequested && !rec.outcome) _cancelJob(rec);
-          return;
-        }
-        _jobEnded(rec, 'not-started');
-      })
-      .catch(function(err) {
-        _addLog('Failed to submit ' + entry.name + ': ' + err.message);
-        _jobEnded(rec, 'not-started');
-      });
-    });
-
-    _setStatus('Jobs submitted');
-  };
-
-  function _notStartedMessage(resp) {
-    var prov = resp.provisioning || {};
-    var state = prov.state || resp.status || 'unknown';
-    if (state === 'failed') {
-      return 'plugin environment build failed' + (prov.error ? ' (' + prov.error + ')' : '') +
-        ' — see the Plugins page';
-    }
-    if (state === 'provisioning' || state === 'unprovisioned') {
-      return 'plugin environment is still being set up (' + state + ') — try again in a moment';
-    }
-    return 'job was not started (status: ' + state + ')';
-  }
-
-  /* ── Cancel: every job of the run; one still being started, once it has an id ── */
-  window.imCancelJob = function() {
-    cancelRequested = true;
-    _setStatus('Cancelling...');
-    _liveJobs().forEach(function(rec) { if (rec.jobId) _cancelJob(rec); });
-  };
-
-  function _cancelJob(rec) {
-    PluginJobs.cancel(rec.jobId).catch(function(err) {
-      _addLog('Could not cancel ' + rec.name + ': ' + ((err && err.message) || err));
-    });
-  }
-
-  /* ── This page's jobs ──
-     A record per job, started here or found running on mount. The run is over when every record
-     has its outcome: 'completed', 'cancelled', 'failed' or 'not-started'. */
-  function _newJobRecord(name, jobId) {
-    return {
-      name: name, jobId: jobId, outcome: null, error: '',
-      percent: 0, label: 'Submitting...',
-      shown: false,  // the plugin's `complete` drew this job's result
-      slot: null,    // this job's box in the result card
-    };
-  }
-
-  // Make `records` the jobs the page follows, in place of an earlier run's.
-  function _beginRun(records) {
-    runJobs = records;
-    cancelRequested = false;
-    earlyEvents = [];
-  }
-
-  function _liveJobs() {
-    return runJobs.filter(function(rec) { return !rec.outcome; });
-  }
-
-  function _recordFor(jobId) {
-    if (!jobId) return null;
-    return runJobs.find(function(rec) { return rec.jobId === jobId; }) || null;
-  }
-
-  // A record learns its job's id from the /run answer or the job's first update, whichever comes
-  // first. The plugin's events that came for that id before then are handled now.
-  function _setJobId(rec, jobId) {
-    if (rec.jobId || !jobId) return;
-    rec.jobId = jobId;
-    var early = earlyEvents;
-    earlyEvents = [];
-    early.forEach(function(e) { _onPluginEvent(e.name, e.data); });
-  }
-
-  // The generic job channel says when a job ends, however it ends: the plugin emits nothing when its
-  // job is cancelled, nor when its worker dies. run() and, on mount, track() call these.
-  function _jobHandlers(rec) {
-    return {
-      onUpdate: function(job) {
-        _setJobId(rec, job.id);
-        _applyJobUpdate(rec, job);
-        _drawProgress();
-        // One table's status follows its job's own messages; several tables' says the run is going.
-        if (runJobs.length > 1 && job.status === 'running' && !cancelRequested) _setStatus('Running');
-      },
-      onDone: function(job) {
-        if (job.status === 'cancelled') {
-          _addLog('Cancelled: ' + rec.name);
-          _jobEnded(rec, 'cancelled');
-          return;
-        }
-        // The plugin's `complete` drew the result already, unless it raced this page.
-        if (!rec.shown) _showResult(_resultFromJob(job), rec);
-        _addLog('Complete: ' + rec.name);
-        _jobEnded(rec, 'completed');
-      },
-      onError: function(job) {
-        if (!job.id) return;  // a start that failed, which run()'s answer reports
-        // The plugin's own `error` text first. Failure text rides `error`; older hosts put it on `subtitle`.
-        rec.error = rec.error || job.error || job.subtitle || 'Unknown error';
-        _addLog('ERROR for ' + rec.name + ': ' + rec.error);
-        _jobEnded(rec, 'failed');
-      },
-    };
-  }
-
-  function _applyJobUpdate(rec, job) {
-    var p = job.progress || {};
-    rec.percent = (p.percent == null || p.percent < 0) ? 0 : p.percent;
-    rec.label = p.label || job.subtitle || (job.status === 'queued' ? 'Queued...' : 'Processing...');
-  }
-
-  function _jobEnded(rec, outcome) {
-    if (rec.outcome || runJobs.indexOf(rec) < 0) return;
-    rec.outcome = outcome;
-    _drawProgress();
-    if (_liveJobs().length) return;
-    _clearRunningState();
-    _setStatus(_runOutcome());
-  }
-
-  // One table's own progress; for several, the mean, a completed table counting as 100%.
-  function _drawProgress() {
-    if (runJobs.length === 1) {
-      var only = runJobs[0];
-      if (only.outcome === 'completed') _setProgress(100, 'Done!');
-      else _setProgress(only.percent, only.label);
-      return;
-    }
-    var sum = 0;
-    var ended = 0;
-    runJobs.forEach(function(rec) {
-      sum += rec.outcome === 'completed' ? 100 : rec.percent;
-      if (rec.outcome) ended++;
-    });
-    _setProgress(sum / runJobs.length, ended + ' of ' + runJobs.length + ' tables done');
-  }
-
-  // What the status says once the run is over: one table's outcome; for several, how many completed.
-  function _runOutcome() {
-    var n = runJobs.length;
-    var counts = {};
-    runJobs.forEach(function(rec) { counts[rec.outcome] = (counts[rec.outcome] || 0) + 1; });
-    if (counts.completed === n) return 'Complete';
-    if (counts.cancelled === n) return 'Cancelled';
-    if (counts['not-started'] === n) return 'Not started';
-    if (n === 1) return 'Error: ' + runJobs[0].error;
-    return (counts.completed || 0) + ' of ' + n + ' tables complete';
-  }
-
-  function _clearRunningState() {
-    var notice = document.getElementById('im-running-notice');
-    if (notice) notice.style.display = 'none';
-    document.getElementById('im-cancel-btn').style.display = 'none';
-    earlyEvents = [];
-    imBusy = false;
-    imGate();
-  }
-
-  /* ── The plugin's own events ──
-     Every page on the namespace gets every job's events: handle only this page's. They ride
-     PluginJobs' socket, the one run() and track() use, so a job's `complete` and `error` come
-     before the update that ends it. */
-  var PLUGIN_EVENTS = {
-    status: function(rec, data) {
-      _addLog(rec.name + ': ' + (data.message || ''));
-      if (runJobs.length === 1 && !rec.outcome) _setStatus(data.message || '');
-    },
-    // The job's failure as the plugin words it, without the exception type the host adds.
-    error: function(rec, data) { rec.error = data.message || ''; },
-    complete: function(rec, data) {
-      rec.shown = true;
-      _showResult(data, rec);
-    },
-  };
-
-  function _listenForEvents() {
-    if (typeof PluginJobs === 'undefined') return;
-    Object.keys(PLUGIN_EVENTS).forEach(function(name) {
-      PluginJobs.on('/image-metrics', name, function(data) { _onPluginEvent(name, data); });
-    });
-  }
-
-  function _onPluginEvent(name, data) {
-    var rec = _recordFor(data && data.job_id);
-    if (rec) { PLUGIN_EVENTS[name](rec, data); return; }
-    // A job of this run can emit before its /run answer names it: keep the event until then.
-    if (runJobs.some(function(r) { return !r.jobId && !r.outcome; })) {
-      earlyEvents.push({ name: name, data: data });
-    }
-  }
-
-  /* ── Seed from the host's job list on mount ──
-     The fragment is torn down on navigation and the job events are live-only, so a job
-     started before this mount shows nothing until it next progresses (or never, if it
-     already finished). Ask the host for this plugin's queued/running jobs and follow
-     every one: the page then shows its running state, not the empty form. */
-  function _seedFromHost() {
-    if (typeof PluginJobs === 'undefined' || !PluginJobs.list) return;
-    PluginJobs.list('image-metrics')
-      .then(function(jobs) {
-        var live = jobs.filter(function(j) { return j.status === 'queued' || j.status === 'running'; });
-        // A run started on this page before the list answered is followed already.
-        if (live.length && !imBusy) _showRunningState(live);
-      })
-      .catch(function() {});
-  }
-
-  function _showRunningState(jobs) {
-    _beginRun(jobs.map(function(job) {
-      return _newJobRecord(job.title || 'job ' + job.id.substring(0, 8), job.id);
-    }));
-    var notice = document.getElementById('im-running-notice');
-    if (notice) {
-      notice.innerHTML =
-        '<span class="alert-icon">⟳</span>' +
-        '<div><strong>' +
-          (jobs.length > 1 ? jobs.length + ' Image Metrics jobs are running' : 'An Image Metrics job is running') +
-        '</strong>' + (jobs.length === 1 && jobs[0].title ? ' — ' + _esc(jobs[0].title) : '') +
-        '. Progress shows below; you can also <a href="/queue">watch it in the Queue</a>.</div>';
-      notice.style.display = '';
-    }
-    document.getElementById('im-progress-card').style.display = '';
-    imBusy = true;
-    imGate();
-    document.getElementById('im-cancel-btn').style.display = '';
-    runJobs.forEach(function(rec, i) {
-      _applyJobUpdate(rec, jobs[i]);
-      PluginJobs.track('/image-metrics', rec.jobId, _jobHandlers(rec));
-    });
-    _drawProgress();
-    _setStatus(jobs.every(function(j) { return j.status === 'queued'; }) ? 'Queued' : 'Running');
-  }
-
-  // Rebuild the result banner's inputs from the generic job record: `run_url` is the
-  // output table (its /projects/<p>/datasets/<d>/ path gives the View-in-Project link)
-  // and the `rows` metric its row count.
-  function _resultFromJob(job) {
-    var url = job.run_url || '';
-    var parts = url.replace(/\\/g, '/').split('/');
-    var project = '', dataset = '';
-    for (var i = 0; i < parts.length - 1; i++) {
-      if (parts[i] === 'projects') project = parts[i + 1];
-      if (parts[i] === 'datasets') dataset = parts[i + 1];
-    }
-    var metrics = {};
-    (job.metrics || []).forEach(function(m) { metrics[m.label] = m.value; });
-    return {
-      result_url: url,
-      table_name: url ? url.replace(/\/+$/, '').split('/').pop() : '',
-      row_count: metrics.rows,
-      project_name: project,
-      dataset_name: dataset,
-    };
-  }
-
-  /* ── UI helpers ── */
-  function _setProgress(pct, label) {
-    var bar = document.getElementById('im-progress-bar');
-    var lbl = document.getElementById('im-progress-label');
-    var pctEl = document.getElementById('im-progress-pct');
-    if (bar) bar.style.width = pct + '%';
-    if (lbl) lbl.textContent = label || '';
-    if (pctEl) pctEl.textContent = Math.round(pct) + '%';
-  }
-
-  function _setStatus(msg) {
-    var el = document.getElementById('im-status-text');
-    if (el) el.textContent = msg;
-  }
-
-  function _addLog(msg) {
-    var log = document.getElementById('im-log');
-    if (!log) return;
-    var ts = new Date().toLocaleTimeString();
-    var line = document.createElement('div');
-    line.textContent = '[' + ts + '] ' + msg;
-    log.appendChild(line);
-    log.scrollTop = log.scrollHeight;
-  }
-
-  // A job's result, in that job's own box in the result card, so the tables' results stack.
-  function _showResult(data, rec) {
-    var card = document.getElementById('im-result-card');
-    if (!card) return;
-    card.style.display = '';
-    if (!rec.slot) {
-      rec.slot = document.createElement('div');
-      card.appendChild(rec.slot);
-    }
-    var container = rec.slot;
-
-    // Build "View in Project" link using project/dataset from result
-    var viewHref = '';
-    if (data.project_name) {
-      viewHref = '/projects/' + encodeURIComponent(data.project_name);
-      if (data.dataset_name) {
-        viewHref += '?dataset=' + encodeURIComponent(data.dataset_name);
-      }
-      if (data.result_url) {
-        viewHref += (viewHref.indexOf('?') >= 0 ? '&' : '?') + 'table=' + encodeURIComponent(data.result_url);
-      }
-      viewHref += '#datasets';
-    }
-
-    var result = { success: true, message: data.table_name || 'Metrics computed' };
-    var extra =
-      '<div style="margin-top:4px;font-size:12px;color:var(--text-secondary)">' +
-        (data.row_count || '?') + ' rows &times; ' + (data.metrics_count || '?') + ' metric columns' +
-      '</div>' +
-      (viewHref ? '<div style="margin-top:8px"><a href="' + viewHref + '" class="btn btn-primary btn-sm">View in Project</a></div>' : '');
-    // Replaces what the box held: the plugin's `complete` event and the job's onDone can both land here.
-    if (PLUGIN_API.showResult) { PLUGIN_API.showResult(container, result, { extra: extra }); return; }
-    // Frontends without the shared result box: the message and its link.
-    container.innerHTML = '<div class="alert alert-success"><div><strong>' + _esc(result.message) + '</strong>' +
-      extra + '</div></div>';
-  }
-
-  /* ── API helpers (use PLUGIN_API.authFetch for auth) ── */
-  function _apiFetch(path) {
-    return PLUGIN_API.authFetch(COMPUTE_URL + path, { headers: { 'Accept': 'application/json' }, timeout: 120000 })
-      .then(function(r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
-      });
-  }
-
-  function _esc(s) {
-    var d = document.createElement('div');
-    d.textContent = s || '';
-    return d.innerHTML;
-  }
-
-  /* ── Boot ── */
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  /* ── Init: the recommended metrics are the field's start, as the runtime starts a field from the model ── */
+  metricsField.defaultValue = RECOMMENDED.join('\n');
+  drawGrid();
+  drawChosen();
+  tables.rowDetail = drawRow;
+  presets.init().finally(function() { opening = false; });
+  API.state.check(drawFacts);
 })();
 </script>

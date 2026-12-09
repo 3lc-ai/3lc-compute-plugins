@@ -1,0 +1,118 @@
+{
+  "tools": [
+    {
+      "name": "image_metrics",
+      "title": "Measure image quality",
+      "description": "Measure the images of one or more 3LC tables and write the measurements as new tables.\n\nEvery image column of every table (a column of image paths; a table without one is refused) is measured with each chosen metric. Each table gets a new table beside it, named <table>-<output_name_suffix>, that keeps its rows and its source history and adds a column per metric (named after the metric, or <image column>_<metric> when the table has several image columns); an image that can't be read gets no value (NaN). The tables are measured one after another, and the job reports each new table as `tables` as soon as it is written.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "table_urls": {
+            "description": "The tables whose images to measure, each listed once",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "metric_ids": {
+            "default": [
+              "brightness",
+              "sharpness",
+              "noise_estimate",
+              "contrast",
+              "saturation",
+              "entropy"
+            ],
+            "description": "The metrics to compute, by id. Brightness & Exposure: brightness, overexposure, underexposure, dynamic_range; Sharpness & Noise: sharpness, noise_estimate, edge_density; Color: contrast, saturation, colorfulness, mean_red, mean_green, mean_blue; Information: entropy; Geometry: width, height, aspect_ratio, area",
+            "items": {
+              "enum": [
+                "brightness",
+                "overexposure",
+                "underexposure",
+                "dynamic_range",
+                "sharpness",
+                "noise_estimate",
+                "edge_density",
+                "contrast",
+                "saturation",
+                "colorfulness",
+                "mean_red",
+                "mean_green",
+                "mean_blue",
+                "entropy",
+                "width",
+                "height",
+                "aspect_ratio",
+                "area"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "output_name_suffix": {
+            "default": "metrics",
+            "description": "Appended to each table's name, after a hyphen, to name its new table",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "config_id": {
+            "default": "",
+            "description": "The saved preset the page's form came from, whose last use the run records; leave it empty",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_urls"
+        ],
+        "type": "object"
+      },
+      "operation": {
+        "kind": "job"
+      },
+      "jobOutputs": {
+        "tables": {
+          "$defs": {
+            "MeasuredTable": {
+              "description": "A table an Image Metrics job made: its source's rows, with a column per metric and image column.",
+              "properties": {
+                "name": {
+                  "description": "The new table's name",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "The new table's URL",
+                  "type": "string"
+                },
+                "rows": {
+                  "description": "Its rows: the source table's",
+                  "type": "integer"
+                },
+                "columns": {
+                  "description": "The columns the measurements were written to",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "name",
+                "url",
+                "rows",
+                "columns"
+              ],
+              "type": "object"
+            }
+          },
+          "items": {
+            "$ref": "#/$defs/MeasuredTable"
+          },
+          "type": "array"
+        }
+      }
+    }
+  ]
+}
