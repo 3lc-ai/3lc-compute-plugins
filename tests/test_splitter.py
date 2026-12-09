@@ -18,6 +18,7 @@ np = pytest.importorskip("numpy")
 pa = pytest.importorskip("pyarrow")
 
 from tlc_plugin_sdk.harness import PluginHarness, request_page_problems  # noqa: E402
+from tlc_plugin_sdk.page_harness import open_page  # noqa: E402
 from tlc_plugin_sdk.request import RequestProblems, validate_request  # noqa: E402
 from tlc_plugin_sdk.shared import labels as sdk_labels  # noqa: E402
 
@@ -316,13 +317,9 @@ def test_the_page_lists_its_jobs_under_the_form() -> None:
     assert page.index("</tlc-job-list>") < page.index('<details class="plugin-help">')
 
 
-playwright = pytest.importorskip("playwright.sync_api")
-
-from tlc_plugin_sdk.page_harness import open_page  # noqa: E402
-
-
 @pytest.fixture
 def browser() -> Iterator[Any]:
+    playwright = pytest.importorskip("playwright.sync_api")
     with playwright.sync_playwright() as driver:
         browser = driver.chromium.launch()
         yield browser
