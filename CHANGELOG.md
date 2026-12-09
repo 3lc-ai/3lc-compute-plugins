@@ -236,11 +236,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   double-click in an empty table field, opens Browse Tables, which opens at the table the field holds.
   These three now need Hub 1.2.0 (`min_frontend_version`); an older Hub shows them disabled with an
   update badge. Import renders its `table_picker` fields the same way, though no format has one yet.
-- **Image Metrics adds tables with a table field instead of "+ Add Table".** The field sits under the
-  list of chosen tables: a table picked there, by Browse…, a double-click or a pasted URL and Enter,
-  joins the list and the field empties for the next. Browse Tables marks the tables already in the
-  list as this field's selection ("Added"). A URL can now be pasted; before, the picker was the only way in. Image Metrics now
-  needs Hub 1.2.0.
+- **Image Metrics lists its tables with the Hub's table list instead of "+ Add Table".** Each row shows the
+  table's name, URL, row count and image columns ("detected at run" when the plugin can't read them), and ×
+  removes it; the table field under the rows adds one, by Browse…, a double-click or a pasted URL and Enter.
+  Browse Tables marks the tables already listed "Added", and a table already listed is not added again. A table
+  without image columns stays in the list, saying so in its row, and Compute Metrics names it until it is
+  removed; before, it vanished from the list with a message that went after five seconds. A URL can now be
+  pasted; before, the picker was the only way in. Image Metrics now needs Hub 1.3.0 and Compute Service 1.3.0.
 
 - **Run results can be closed, and look the same in every plugin.** Import, Export, Merge, Split and
   Image Metrics draw their result with the Hub's shared result box (`PLUGIN_API.showResult`), which
