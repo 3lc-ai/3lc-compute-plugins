@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tlc_plugin_sdk import JobContext, JobFailed
+from tlc_plugin_sdk import JobContext
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 PLUGIN_PACKAGES = sorted(p.name for p in SRC.iterdir() if p.is_dir() and p.name.startswith("tlc_plugin_"))
@@ -28,38 +28,6 @@ def _ctx(events: list[dict[str, Any]], params: dict[str, Any], tmp_path: Path) -
 
 def _custom_names(events: list[dict[str, Any]]) -> set[str]:
     return {e["name"] for e in events if e["event"] == "custom"}
-
-
-def test_merger_reports_table_via_result(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    import tlc_plugin_merger as merger
-
-    table_url = "s3://bucket/projects/p/datasets/d/tables/merged"
-    monkeypatch.setattr(
-        merger,
-        "_execute_merge",
-        lambda data, root_url=None, cancelled=None: {
-            "success": True,
-            "message": "Merged",
-            "table_url": table_url,
-            "details": {"input_count": 2},
-        },
-    )
-    events: list[dict[str, Any]] = []
-    params = {"table_urls": ["a", "b"], "project_name": "p", "dataset_name": "d", "table_name": "merged"}
-    merger.MergePlugin().run_job(_ctx(events, params, tmp_path))
-
-    results = [e for e in events if e["event"] == "result"]
-    assert results == [{"event": "result", "run_url": table_url, "job_id": "job-1"}]
-    assert not _custom_names(events) & {"job_completed", "job_failed"}
-
-
-def test_merger_invalid_request_raises_without_custom_failure_event(tmp_path: Path) -> None:
-    import tlc_plugin_merger as merger
-
-    events: list[dict[str, Any]] = []
-    with pytest.raises(JobFailed, match="at least 2 tables"):
-        merger.MergePlugin().run_job(_ctx(events, {"table_urls": ["only-one"]}, tmp_path))
-    assert not any(e["event"] in {"result", "custom"} for e in events)
 
 
 def test_importer_report_result_sets_run_url(tmp_path: Path) -> None:

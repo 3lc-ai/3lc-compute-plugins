@@ -9,7 +9,7 @@ pyproject.toml         # the one distribution (SDK floor + per-plugin extras + e
 src/
   tlc_plugin_importer/          # import CSV/Excel/COCO/YOLO/…   ([importer] extra)
   tlc_plugin_exporter/          # export CSV/XLSX/YOLO/COCO/…    ([exporter] extra)
-  tlc_plugin_merger/            # merge two tables               ([merger] extra, empty)
+  tlc_plugin_merger/            # merge two or more tables       ([merger] extra)
   tlc_plugin_splitter/          # train/val/test splits          ([splitter] extra)
   tlc_plugin_table_statistics/  # per-column stats + thumbnails  ([table_statistics] extra)
   tlc_plugin_image_metrics/     # image-quality metric columns   ([image_metrics] extra)

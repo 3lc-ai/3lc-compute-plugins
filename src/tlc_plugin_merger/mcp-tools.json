@@ -1,0 +1,66 @@
+{
+  "tools": [
+    {
+      "name": "merge",
+      "title": "Merge tables",
+      "description": "Merge two or more 3LC tables into one new table by stacking their rows.\n\nThe rows come in the order of table_urls. Every table must have the same columns; their row counts may differ. The new table is written to the project of the first table, in its dataset unless dataset_name names another, and keeps its source history. The job reports the table it made as `merged`.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "table_urls": {
+            "description": "The tables to merge, two or more, in the order their rows are stacked",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "type": "array"
+          },
+          "dataset_name": {
+            "default": "",
+            "description": "The new table's dataset; empty: the first table's",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "table_name": {
+            "default": "",
+            "description": "The new table's name; empty: made from the tables' names, like a_b_merged",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_urls"
+        ],
+        "type": "object"
+      },
+      "operation": {
+        "kind": "job"
+      },
+      "jobOutputs": {
+        "merged": {
+          "description": "The table a merge made.",
+          "properties": {
+            "name": {
+              "description": "The new table's name, numbered when the dataset already had a table of the name asked for",
+              "type": "string"
+            },
+            "url": {
+              "description": "The new table's URL",
+              "type": "string"
+            },
+            "rows": {
+              "description": "Its rows: the tables' rows together",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "name",
+            "url",
+            "rows"
+          ],
+          "type": "object"
+        }
+      }
+    }
+  ]
+}

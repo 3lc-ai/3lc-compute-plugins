@@ -154,11 +154,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   add field under it, as in Image Metrics; Browse Tables marks the listed tables "Added", and a table
   already listed is not added again. Each row shows the table's name, URL and row count; ↑ and ↓ change
   the order the rows are stacked in, and × removes it.
-  When the columns differ, a small table under the list shows the columns that are not in every table,
-  and which tables have each of them. Each table's columns are read once, so a reorder reads nothing. The
-  output's project and dataset come from the first table. The automatic name joins the names of up to
+  When the columns differ, Merge Tables names the columns that are not in every table and the tables that
+  lack each ("label (not in table 3)"; the first five, then a count). The
+  output's project comes from the first table, and so does its dataset unless Output Dataset names another.
+  The automatic name joins the names of up to
   three tables (`a_b_c_merged`), else is the first's name and how many more (`a_and_4_more_merged`), and
-  the empty name field shows it as it will be.
+  the empty name field shows it as it will be once the tables can be merged.
   The Actions menu offers Merge for 2 to 10 selected tables, which it opens with, and its description
   says it stacks rows (it said it combined columns).
 
@@ -203,6 +204,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Split Table waits while the chosen table no longer exists.** A table deleted while Split was hidden, or
   before its form came back, is named gone under the field, and Split Table says to choose a table that
   exists.
+- **Merge stays as it was while you are elsewhere in the Hub.** Merge asks to be kept (`[ui] capabilities
+  = ["keep"]`): the listed tables, their order and the output's names are there when you come back, also
+  after a reload, unless the page opens for other tables; Reset in its heading starts it over.
+- **Merge's page, its job and its MCP tool take one request.** The fields are those of `MergeRequest`:
+  `table_urls` (the page sends its list as text, one table per line; a tool call sends a list),
+  `dataset_name` and `table_name`. The output's dataset can now be chosen (Output Dataset; empty is the
+  first table's), and the project is always the first table's: a `project_name` in a run body no longer
+  decides where the table is written. A key the request doesn't have is refused. The `merge` MCP tool
+  (`mcp-tools.json`, written from the model) takes the same arguments. The job reports its table as the
+  `merged` output (name, URL, rows).
+- **Merge checks the tables as the job will.** As the list changes, the page asks Merge what the merge
+  would make (`PLUGIN_API.state.check`): each table's rows beside it, and a line with the new table's
+  project, dataset and name, its rows and its columns. What can't be merged is said by Merge Tables, in the
+  words the job and the tool use: a table that can't be opened is named by its position, differing columns
+  are named with the tables that lack them, and a first table in no dataset is refused. The job checks the
+  same before it writes anything. The `/columns` route is gone. A table's row count now shows once two or
+  more tables with the same columns are listed, not as each is added, and the grid of differing columns is
+  replaced by the sentence.
+- **Merge lists its jobs under the form.** The merges under way and the last that ended, whoever started
+  them, each with its progress, what it made ("Merged 3 tables into 'a_b_c_merged': 16 rows."), Open and
+  Stop, titled by the new table and the number of tables (`a_b_merged · 2 tables`). Merge Tables starts a
+  merge and is ready for the next. The result box, its View in Project link, the spinner and the elapsed
+  time under the button are gone. A merge that fails for a reason of the service's no longer shows the
+  error's text; it says to try again and points to the Compute Service's log. Merge now needs Compute
+  Service 1.3.0 and Hub 1.3.0 (`min_service_version`, `min_frontend_version`), and plugin SDK 0.8 in its
+  environment.
 - **Merge, Split and Export use the Hub's table field (`<tlc-table-field>`).** Browse…, or a
   double-click in an empty table field, opens Browse Tables, which opens at the table the field holds.
   These three now need Hub 1.2.0 (`min_frontend_version`); an older Hub shows them disabled with an

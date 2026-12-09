@@ -41,7 +41,10 @@ importer = [
 exporter = [
     "openpyxl>=3.1",
 ]
-merger = []             # no deps beyond the SDK floor; venv-isolated for consistency
+merger = [
+    # `RunRequest` and `ctx.request` (what a merge runs with), `ctx.output` (the table it reports): SDK 0.8.
+    "3lc-compute-plugin-sdk>=0.8.0.dev0",
+]
 splitter = [
     "numpy",
     # `RunRequest` and `ctx.request` (what a split runs with), `ctx.output` (the tables it reports): SDK 0.8.
