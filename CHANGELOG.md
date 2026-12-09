@@ -172,8 +172,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   doesn't keep pages, Split opens fresh as before.
 - **Split's page, its job and its MCP tool take one request.** The fields are those of `SplitRequest`
   (`table_url`, `mode`, `train_pct`, `val_pct`, `test_pct`, `seed`, `group_column`, `keep_count`, `counts`,
-  `table_name`), and each field's name on the page is the parameter it sets; the page starts the job with
-  them as they are (`PLUGIN_API.state.start()`), and takes their defaults and ranges from the model. The
+  `table_name`), and each field's name on the page is the parameter it sets; Split Table starts the job with
+  them as they are (the runtime's `data-start` button), and the page takes their defaults and ranges from the
+  model. The
   worker checks them before the split runs: a refused field fails the job with Split's sentence, and nothing
   is written. The `split` MCP tool (`mcp-tools.json`, written from the model) takes the same arguments. As
   the fields change, the page asks Split what the split would make (`PLUGIN_API.state.check`), the rows each
@@ -187,9 +188,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   others to weight 0; `binary_sweep` makes one revision per count, that many rows at weight 1 and the rest
   at 0, each inside the larger ones. The weight modes change sample weights only; a table without a weight
   column gets one, every row at 1 before the edits. The parts take their share rounded down and the rows
-  left over go to the largest remainders: 105 rows at 70/20/10 are 74/21/10.
+  left over go to the largest remainders: 105 rows at 70/20/10 are 74/21/10. A moved slider keeps its value
+  while the other two give way within their ranges, so the three always add up to 100.
 - **Split lists its jobs under the form.** As the Queue does: the splits under way, then the last five that
-  ended, each with its progress, its rows per split, Open (the project's tables) and Stop. Details on a
+  ended, each with its progress (the table being made), what it made, Open (the project's tables) and Stop. Details on a
   split's card shows the request it runs with, and once it has ended what it made and found: the source
   rows, and the label or group column it used. The list includes splits started
   elsewhere (another tab, someone else on the same Compute Service) and stays current, so a

@@ -101,17 +101,14 @@
               "properties": {
                 "name": {
                   "description": "train, val or test; for a weight revision, the new table's name",
-                  "title": "Name",
                   "type": "string"
                 },
                 "url": {
                   "description": "The new table's URL",
-                  "title": "Url",
                   "type": "string"
                 },
                 "rows": {
                   "description": "Its rows; for a weight revision, the rows at a weight above 0",
-                  "title": "Rows",
                   "type": "integer"
                 },
                 "groups": {
@@ -124,8 +121,7 @@
                     }
                   ],
                   "default": null,
-                  "description": "grouped: the groups in it",
-                  "title": "Groups"
+                  "description": "grouped: the groups in it"
                 }
               },
               "required": [
@@ -133,7 +129,6 @@
                 "url",
                 "rows"
               ],
-              "title": "SplitTable",
               "type": "object"
             }
           },

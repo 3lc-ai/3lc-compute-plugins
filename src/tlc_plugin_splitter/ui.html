@@ -145,10 +145,10 @@
       </div><!-- /plugin-form-columns -->
       <hr class="divider">
       <div style="display:flex;gap:10px;align-items:center">
-        <button type="button" class="btn btn-primary btn-lg" id="splitter-submit-btn"
-                aria-describedby="splitter-submit-why" disabled>✂ Split Table</button>
+        <button type="button" class="btn btn-primary btn-lg" data-start
+                aria-describedby="splitter-start-why" disabled>✂ Split Table</button>
       </div>
-      <div id="splitter-submit-why" class="text-sm text-muted splitter-why"></div>
+      <div id="splitter-start-why" class="text-sm text-muted splitter-why" data-start-why></div>
     </div>
   </div>
 
@@ -162,16 +162,11 @@
 (function() {
   'use strict';
 
-  var API = window.PLUGIN_API;
   var form = document.getElementById('splitter-form');
   var modeField = document.getElementById('splitter-mode');
   var trainSlider = document.getElementById('splitter-train-slider');
   var valSlider = document.getElementById('splitter-val-slider');
   var testSlider = document.getElementById('splitter-test-slider');
-
-  // Pre-fill the table from the launch context or the address.
-  var urlParams = new URLSearchParams(window.location.search);
-  var prefillUrl = (API.context.resourceUrls && API.context.resourceUrls[0]) || urlParams.get('url') || urlParams.get('table') || '';
 
   // ── The fields of the chosen mode, and its line of help (the option's data-help) ──
   function showMode() {
@@ -220,13 +215,10 @@
   modeField.addEventListener('change', showMode);
 
   // ── What a split would make: Split's own check of the fields, as the job will run it ──
-  // The last verdict: {ok, facts} or {ok: false, problems, text}; null while none holds for the fields as they are.
-  var checked = null;
-
   function plural(n, word) { return n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's'); }
 
-  function drawFacts() {
-    var facts = (checked && checked.ok && checked.facts) || {};
+  function drawFacts(verdict) {
+    var facts = (verdict && verdict.ok && verdict.facts) || {};
     var parts = facts.parts || {};
     var groups = facts.groups || {};
     Object.keys(sliders).forEach(function(name) {
@@ -247,52 +239,9 @@
     document.getElementById('splitter-facts').textContent = line;
   }
 
-  // ── What Split Table waits for ─────────────────────────
-  var starting = false;
-
-  // Why Split Table cannot run yet, as what to do; '' when it can.
-  function splitBlocker() {
-    var table = document.getElementById('splitter-table-url');
-    if (!table.value.trim()) return 'Choose a table to enable Split Table.';
-    if (!table.checkValidity()) return 'Choose a table that exists to enable Split Table.';
-    if (checked && !checked.ok) return checked.text;
-    return '';
-  }
-
-  function gate() {
-    var btn = document.getElementById('splitter-submit-btn');
-    var reason = splitBlocker();
-    btn.disabled = starting || !!reason;
-    btn.title = reason;
-    document.getElementById('splitter-submit-why').textContent = reason;
-  }
-
-  // ── Start the split ────────────────────────────────────
-  // The page's named fields are the run's body, as the job and the MCP tool take them; the job names itself.
-  function executeSplit() {
-    starting = true;
-    gate();
-    API.state.start().catch(function(error) {
-      API.showToast(error.message || 'The split could not start. Try again in a moment.', 'error');
-    }).then(function() {
-      starting = false;
-      gate();
-    });
-  }
-
-  document.getElementById('splitter-submit-btn').addEventListener('click', executeSplit);
-  // Typing, a Browse pick (the table field fires both), the sliders and the mode.
-  form.addEventListener('input', gate);
-  form.addEventListener('change', gate);
-
   // ── Init ───────────────────────────────────────────────
-  if (prefillUrl) document.getElementById('splitter-table-url').value = prefillUrl;
   showMode();
   syncSliders('train');
-  API.state.check(function(verdict) {
-    checked = verdict;
-    drawFacts();
-    gate();
-  });
+  window.PLUGIN_API.state.check(drawFacts);
 })();
 </script>

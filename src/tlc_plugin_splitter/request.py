@@ -10,6 +10,7 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from tlc_plugin_sdk.request import RunRequest
+from tlc_plugin_sdk.shared.tables import table_label
 
 #: The ways Split makes tables from one source table. The first three cut it into train, validation and
 #: test tables; the last two keep its rows and set sample weights.
@@ -63,17 +64,6 @@ class SplitRequest(RunRequest):
         description="weighted_subset: the new table's name; binary_sweep: the start of each new table's name",
     )
 
-    @field_validator("table_url", "group_column", "table_name", mode="before")
-    @classmethod
-    def _stripped(cls, value: object) -> object:
-        return value.strip() if isinstance(value, str) else value
-
-    @field_validator("seed", mode="before")
-    @classmethod
-    def _seed(cls, value: object) -> object:
-        # An empty seed field is the default seed, as the page shows it.
-        return 42 if value is None else value
-
     @field_validator("counts", mode="before")
     @classmethod
     def _counts(cls, value: object) -> object:
@@ -117,11 +107,3 @@ class SplitRequest(RunRequest):
             return f"{name} · weights {'/'.join(str(c) for c in sorted(self.counts))}"
         ratio = "/".join(str(pct) for _, pct in self.parts())
         return f"{name} · {ratio}" if self.mode == "random" else f"{name} · {ratio} {self.mode}"
-
-
-def table_label(url: str) -> str:
-    """A table's name as a person knows it: its dataset and table, from the URL's layout."""
-    found = re.search(r"/datasets/([^/]+)/tables/([^/]+)", url)
-    if found:
-        return f"{found.group(1)}/{found.group(2)}"
-    return url.rstrip("/").rsplit("/", 1)[-1] or url
