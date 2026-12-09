@@ -72,28 +72,9 @@
   padding: 2px 8px; font-size: 9px;
 }
 
-/* Table list */
-.im-table-row {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 10px; border-bottom: 1px solid var(--border-light);
-  font-size: 10px;
-}
-.im-table-row:last-child { border-bottom: none; }
-.im-table-row .url {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  color: var(--text);
-}
-.im-table-row .cols {
-  font-size: 9px; color: var(--text-muted); white-space: nowrap;
-}
-.im-table-row .remove {
-  background: none; border: none; color: var(--text-muted);
-  cursor: pointer; font-size: 14px; padding: 0 2px; line-height: 1; opacity: .5;
-}
-.im-table-row .remove:hover { opacity: 1; color: var(--error); }
-
-/* Image columns chips */
+/* A table's image columns, in its row of the table list */
+.im-cols-note { font-size: 9px; color: var(--text-muted); }
+.im-cols-note.error { color: var(--error); }
 .im-col-chip {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 6px; border-radius: 3px;
@@ -131,17 +112,10 @@
     </h3>
   </div>
   <div class="card-body" style="padding:8px 16px">
-    <div id="im-table-list"></div>
-    <div id="im-no-tables" style="padding:12px 0;text-align:center;font-size:11px;color:var(--text-muted)">
-      Choose your first table below.
-    </div>
-    <!-- A table picked or pasted here goes into the list above, and the field empties for the next. -->
-    <div class="form-group" style="margin:8px 0 0">
-      <label class="form-label" for="im-add-table">Add a table</label>
-      <tlc-table-field id="im-add-table" placeholder="Paste a table URL or click Browse…"></tlc-table-field>
-    </div>
+    <!-- A row per table, with its image columns; the table field under the rows adds one. -->
+    <tlc-table-list id="im-tables" name="table_urls" placeholder="Paste a table URL or click Browse…"
+      empty-text="Choose your first table below."></tlc-table-list>
     <div class="form-help" style="margin-top:6px">Add more tables to process them together.</div>
-    <div id="im-table-error" style="display:none;margin-top:8px;font-size:10px;color:var(--error)"></div>
   </div>
 </div>
 
@@ -222,7 +196,11 @@
   var COMPUTE_URL = '';
   var selectedMetrics = {};
   var allMetrics = [];
-  var tableEntries = [];  // [{url, name, imageCols, rowCount}]
+  var tables = document.getElementById('im-tables');
+  // Each listed table's image columns: a list once the plugin has looked, 'detecting' meanwhile, null when it could
+  // not (the job detects them when it runs). Asked once per table for the page's life.
+  var imageColumns = Object.create(null);
+  var columnCells = Object.create(null);  // a table's URL → its row's detail cell in the list
   var runJobs = [];       // this page's jobs, a record each (_newJobRecord)
   var cancelRequested = false;  // Cancel was clicked during this run
   var earlyEvents = [];   // the plugin's events for a job no record knows the id of yet
@@ -241,7 +219,7 @@
     return {
       metric_ids: Object.keys(selectedMetrics),
       output_name_suffix: (document.getElementById('im-output-name').value || 'metrics').trim(),
-      table_urls: tableEntries.map(function(e) { return e.url; }),
+      table_urls: tables.value,
     };
   }
 
@@ -251,9 +229,7 @@
     selectedMetrics = {};
     (values.metric_ids || []).forEach(function(id) { selectedMetrics[id] = true; });
     _refreshCards();
-    tableEntries = [];
-    (values.table_urls || []).forEach(function(url) { _addTableUrl(url); });
-    _renderTableList();
+    tables.value = values.table_urls || [];
     _updateState();
   }
 
@@ -311,23 +287,13 @@
       return;
     }
 
+    tables.rowDetail = _describeTable;
     _loadMetrics();
     _listenForEvents();
     _seedFromHost();
     imGate();
     var page = document.getElementById('im-page');
     if (page) { page.addEventListener('input', imGate); page.addEventListener('change', imGate); }
-
-    // The add field: on `change` (a pick, or Enter/leaving the field after typing), not on every keystroke.
-    var addField = document.getElementById('im-add-table');
-    if (addField) {
-      addField.addEventListener('change', function() {
-        var url = addField.value.trim();
-        if (!url) return;
-        addField.value = '';
-        _addTableUrl(url);
-      });
-    }
   }
 
   /* ── Load metric definitions from backend ── */
@@ -340,8 +306,14 @@
         imGate();
         // The preset bar opens the form once the metric cards exist: as it was last left in this
         // browser, else on Default settings (the recommended metrics), with the tables the plugin
-        // was opened with in place of its own.
-        imPresets.init();
+        // was opened with in place of its own. Opening replaces the list, so the tables added while
+        // the metrics were listed are added again once it has opened.
+        var early = tables.value;
+        imPresets.init().then(function() {
+          var opened = tables.value;
+          var added = early.filter(function(url) { return opened.indexOf(url) < 0; });
+          if (added.length) { tables.value = opened.concat(added); _updateState(); }
+        });
       })
       .catch(function(err) {
         console.error('Failed to load metrics:', err);
@@ -425,7 +397,11 @@
   // Why Compute Metrics cannot run yet, as what to do; '' when it can.
   function imRunBlocker() {
     if (imBusy) return 'Wait while the metrics are computed to enable Compute Metrics.';
-    if (!tableEntries.length) return 'Add at least one table to enable Compute Metrics.';
+    var urls = tables.value;
+    if (!urls.length) return 'Add at least one table to enable Compute Metrics.';
+    if (!tables.checkValidity()) return tables.validationMessage;
+    var bare = urls.filter(_hasNoImageColumns)[0];
+    if (bare) return 'Remove ' + PLUGIN_API.format.tableName(bare) + ' to enable Compute Metrics: it has no image columns.';
     var list = _metricsBlocker('Compute Metrics');
     if (list) return list;
     if (!Object.keys(selectedMetrics).length) {
@@ -499,87 +475,31 @@
     _updateState();
   }
 
-  /* ═════════════════════════════════════════════════════════════
-     Multi-table management
-     ═════════════════════════════════════════════════════════════ */
-
-  function _addTableUrl(url) {
-    // Skip duplicates
-    for (var i = 0; i < tableEntries.length; i++) {
-      if (tableEntries[i].url === url) return;
+  /* ── The tables: the Hub's table list, each row with its table's image columns ── */
+  // A row's detail: the table's image columns, asked of the plugin the first time the table is listed.
+  function _describeTable(url, cell) {
+    columnCells[url] = cell;
+    if (!(url in imageColumns)) {
+      imageColumns[url] = 'detecting';
+      _apiFetch('/api/plugins/image-metrics/detect-columns?url=' + encodeURIComponent(url))
+        .then(function(data) { imageColumns[url] = data.image_columns || []; }, function() { imageColumns[url] = null; })
+        .then(function() { _drawColumns(url); imGate(); });
     }
-
-    var entry = { url: url, name: _tableNameFromUrl(url), imageCols: [], rowCount: '?' };
-    tableEntries.push(entry);
-    _renderTableList();
-    _updateState();
-
-    // Detect image columns
-    _apiFetch('/api/plugins/image-metrics/detect-columns?url=' + encodeURIComponent(url))
-      .then(function(data) {
-        entry.imageCols = data.image_columns || [];
-        if (entry.imageCols.length === 0) {
-          // Remove if no image columns
-          tableEntries = tableEntries.filter(function(e) { return e !== entry; });
-          _renderTableList();
-          _updateState();
-          _showTableError('Table "' + entry.name + '" has no image columns.');
-          return;
-        }
-        _renderTableList();
-      })
-      .catch(function() {});
+    _drawColumns(url);
   }
 
-  function _removeTable(idx) {
-    tableEntries.splice(idx, 1);
-    _renderTableList();
-    _updateState();
+  function _drawColumns(url) {
+    var cell = columnCells[url], cols = imageColumns[url];
+    if (cols === 'detecting') cell.innerHTML = '<span class="im-cols-note">detecting…</span>';
+    else if (!cols) cell.innerHTML = '<span class="im-cols-note">detected at run</span>';
+    else if (!cols.length) cell.innerHTML = '<span class="im-cols-note error">No image columns</span>';
+    else cell.innerHTML = cols.map(function(c) { return '<span class="im-col-chip">' + _esc(c) + '</span>'; }).join(' ');
   }
 
-  function _renderTableList() {
-    var list = document.getElementById('im-table-list');
-    var empty = document.getElementById('im-no-tables');
-    if (!list) return;
-    list.innerHTML = '';
-    // Browse Tables, opened from the add field, marks what is already in the list as its selection.
-    var addField = document.getElementById('im-add-table');
-    if (addField) addField.tagged = tableEntries.map(function(e) { return { url: e.url, label: 'Added' }; });
-
-    if (tableEntries.length === 0) {
-      if (empty) empty.style.display = '';
-      return;
-    }
-    if (empty) empty.style.display = 'none';
-
-    tableEntries.forEach(function(entry, idx) {
-      var row = document.createElement('div');
-      row.className = 'im-table-row';
-      var colChips = entry.imageCols.length > 0
-        ? entry.imageCols.map(function(c) { return '<span class="im-col-chip">' + _esc(c) + '</span>'; }).join(' ')
-        : '<span style="font-size:9px;color:var(--text-muted)">detecting...</span>';
-      row.innerHTML =
-        '<span class="url" title="' + _esc(entry.url) + '">' + _esc(entry.url) + '</span>' +
-        '<span class="cols">' + colChips + '</span>' +
-        '<button class="remove" title="Remove" data-idx="' + idx + '">&times;</button>';
-      row.querySelector('.remove').onclick = function() { _removeTable(idx); };
-      list.appendChild(row);
-    });
-  }
-
-  function _showTableError(msg) {
-    var el = document.getElementById('im-table-error');
-    if (el) {
-      el.textContent = msg;
-      el.style.display = '';
-      setTimeout(function() { el.style.display = 'none'; }, 5000);
-    }
-  }
-
-  function _tableNameFromUrl(url) {
-    // Extract last path segment as table name
-    var parts = url.replace(/\/+$/, '').split('/');
-    return parts[parts.length - 1] || url;
+  // A listed table the plugin found no image column in.
+  function _hasNoImageColumns(url) {
+    var cols = imageColumns[url];
+    return Array.isArray(cols) && !cols.length;
   }
 
   /* ═════════════════════════════════════════════════════════════
@@ -603,7 +523,10 @@
     _setStatus('Submitting...');
 
     // A record per table, all made before any start can answer.
-    var entries = tableEntries.slice();
+    var entries = tables.value.map(function(url) {
+      var cols = imageColumns[url];
+      return { url: url, name: PLUGIN_API.format.tableName(url), imageCols: Array.isArray(cols) ? cols : [] };
+    });
     _beginRun(entries.map(function(entry) { return _newJobRecord(entry.name, null); }));
 
     // Submit one job per table
