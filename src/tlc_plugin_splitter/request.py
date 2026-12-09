@@ -45,7 +45,7 @@ class SplitRequest(RunRequest):
     outputs: ClassVar[Mapping[str, Any]] = {"splits": list[SplitTable]}
 
     table_url: str = Field(min_length=1, description="The table to split")
-    mode: Mode = Field("random", description="How to split: random, stratified, grouped, weighted_subset, binary_sweep")
+    mode: Mode = Field("random", description="How to split; see the modes above")
     train_pct: int = Field(70, ge=1, le=98, description="random, stratified, grouped: the train part's percentage")
     val_pct: int = Field(20, ge=1, le=98, description="random, stratified, grouped: the validation part's percentage")
     test_pct: int = Field(10, ge=0, le=98, description="random, stratified, grouped: the test part's percentage")

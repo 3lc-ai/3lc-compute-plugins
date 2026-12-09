@@ -75,7 +75,7 @@ def _request(**fields: Any) -> SplitRequest:
 
 def _problem(table: _Table, **fields: Any) -> dict[str, str]:
     with pytest.raises(RequestProblems) as caught:
-        splitter._plan(table, _request(**fields))
+        split.plan_split(table, _request(**fields))
     (problem,) = caught.value.problems
     return problem
 
@@ -152,10 +152,10 @@ def test_one_rule_divides_the_rows(total: int, percents: list[int], sizes: list[
 
 
 def test_the_check_says_what_each_part_gets() -> None:
-    plan = splitter._plan(_Table(105), _request())
+    plan = split.plan_split(_Table(105), _request())
     assert plan.facts() == {"rows": 105, "parts": {"train": 74, "val": 21, "test": 10}}
     assert sorted(i for rows in plan.parts.values() for i in rows) == list(range(105))
-    assert splitter._plan(_Table(105), _request()).parts == plan.parts, "the same seed makes the same split"
+    assert split.plan_split(_Table(105), _request()).parts == plan.parts, "the same seed makes the same split"
 
 
 def test_stratified_without_a_label_column_is_refused_before_anything_runs(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -166,7 +166,7 @@ def test_stratified_without_a_label_column_is_refused_before_anything_runs(monke
 def test_stratified_keeps_each_classs_share(monkeypatch: pytest.MonkeyPatch) -> None:
     labels = [0] * 80 + [1] * 20
     monkeypatch.setattr(sdk_labels, "find_label_column", lambda table: "label")
-    plan = splitter._plan(
+    plan = split.plan_split(
         _Table(100, {"label": labels}), _request(mode="stratified", train_pct=50, val_pct=50, test_pct=0)
     )
     assert [sum(labels[i] for i in plan.parts[name]) for name in ("train", "val")] == [10, 10]
@@ -176,7 +176,7 @@ def test_stratified_keeps_each_classs_share(monkeypatch: pytest.MonkeyPatch) -> 
 @pytest.mark.parametrize("labels", [[0, 1] * 4 + [None] * 2, ["cat", "dog"] * 4 + [None] * 2])
 def test_stratified_splits_the_rows_without_a_label_too(monkeypatch: pytest.MonkeyPatch, labels: list[Any]) -> None:
     monkeypatch.setattr(sdk_labels, "find_label_column", lambda table: "label")
-    plan = splitter._plan(
+    plan = split.plan_split(
         _Table(10, {"label": labels}), _request(mode="stratified", train_pct=50, val_pct=50, test_pct=0)
     )
     assert sorted(i for rows in plan.parts.values() for i in rows) == list(range(10)), "every row in one part"
@@ -191,7 +191,7 @@ def test_a_weight_column_that_isnt_the_sample_weights_is_refused_before_anything
 
 def test_grouped_keeps_each_group_in_one_part() -> None:
     video = [i // 3 for i in range(30)]
-    plan = splitter._plan(_Table(30, {"video": video}), _request(mode="grouped", group_column="video"))
+    plan = split.plan_split(_Table(30, {"video": video}), _request(mode="grouped", group_column="video"))
     seen = {name: {video[i] for i in rows} for name, rows in plan.parts.items()}
     assert not (seen["train"] & seen["val"]) and not (seen["train"] & seen["test"]) and not (seen["val"] & seen["test"])
     assert plan.groups == {"train": 7, "val": 2, "test": 1}
@@ -214,7 +214,7 @@ def test_grouped_says_what_its_column_lacks() -> None:
 
 def test_a_weighted_subset_keeps_count_of_the_weighted_rows() -> None:
     weights = [1.0] * 8 + [0.0] * 2
-    plan = splitter._plan(_Table(10, weights=weights), _request(mode="weighted_subset", keep_count=5))
+    plan = split.plan_split(_Table(10, weights=weights), _request(mode="weighted_subset", keep_count=5))
     ((name, keep),) = plan.revisions
     assert name == "weighted_subset_5" and keep.sum() == 5 and not keep[8:].any()
     assert plan.facts() == {"rows": 10, "weighted rows": 8, "parts": {"weighted_subset_5": 5}}
@@ -223,7 +223,7 @@ def test_a_weighted_subset_keeps_count_of_the_weighted_rows() -> None:
 
 def test_a_weight_sweep_nests_and_takes_the_weighted_rows_first() -> None:
     weights = [0.0] * 5 + [1.0] * 5
-    plan = splitter._plan(_Table(10, weights=weights), _request(mode="binary_sweep", counts=[8, 3], table_name="sel"))
+    plan = split.plan_split(_Table(10, weights=weights), _request(mode="binary_sweep", counts=[8, 3], table_name="sel"))
     (small_name, small), (large_name, large) = plan.revisions
     assert (small_name, large_name) == ("sel_3", "sel_8")
     assert not (small & ~large).any(), "the smaller revision is inside the larger one"
@@ -367,7 +367,7 @@ const els = {};
 function el(id) {
   return els[id] || (els[id] = {id, value: '', textContent: '', title: '', disabled: false, style: {}, ...init[id],
     innerHTML: '', classList: {toggle() {}}, listeners: {}, invalid: false, checkValidity() { return !this.invalid; },
-    getAttribute() { return null; },
+    getAttribute() { return null; }, selectedOptions: [{getAttribute() { return ''; }}],
     addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
     querySelectorAll() { return []; }});
 }

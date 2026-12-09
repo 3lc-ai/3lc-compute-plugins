@@ -14,7 +14,7 @@
           },
           "mode": {
             "default": "random",
-            "description": "How to split: random, stratified, grouped, weighted_subset, binary_sweep",
+            "description": "How to split; see the modes above",
             "enum": [
               "random",
               "stratified",

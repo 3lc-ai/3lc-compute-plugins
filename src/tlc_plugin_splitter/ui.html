@@ -63,11 +63,11 @@
       <div class="form-group">
         <label class="form-label required" for="splitter-mode">Split</label>
         <select id="splitter-mode" name="mode" class="form-control" style="max-width:320px">
-          <option value="random">Random: shuffle all rows</option>
-          <option value="stratified">Stratified: keep each class's share</option>
-          <option value="grouped">Grouped: keep each group in one part</option>
-          <option value="weighted_subset">Weighted subset: keep some rows</option>
-          <option value="binary_sweep">Weight sweep: one revision per count</option>
+          <option value="random" data-help="Shuffle the rows, then cut them into the parts.">Random: shuffle all rows</option>
+          <option value="stratified" data-help="Each part gets the same class shares as the table. Needs a categorical label column.">Stratified: keep each class's share</option>
+          <option value="grouped" data-help="Rows with the same group value stay together; the percentages count groups.">Grouped: keep each group in one part</option>
+          <option value="weighted_subset" data-help="One revision that keeps some rows weighted and sets the others to weight 0.">Weighted subset: keep some rows</option>
+          <option value="binary_sweep" data-help="One revision per count, each a superset of the smaller ones.">Weight sweep: one revision per count</option>
         </select>
         <div class="form-help" id="splitter-mode-help"></div>
       </div>
@@ -169,25 +169,17 @@
   var valSlider = document.getElementById('splitter-val-slider');
   var testSlider = document.getElementById('splitter-test-slider');
 
-  var MODE_HELP = {
-    random: 'Shuffle the rows, then cut them into the parts.',
-    stratified: 'Each part gets the same class shares as the table. Needs a categorical label column.',
-    grouped: 'Rows with the same group value stay together; the percentages count groups.',
-    weighted_subset: 'One revision that keeps some rows weighted and sets the others to weight 0.',
-    binary_sweep: 'One revision per count, each a superset of the smaller ones.'
-  };
-
   // Pre-fill the table from the launch context or the address.
   var urlParams = new URLSearchParams(window.location.search);
   var prefillUrl = (API.context.resourceUrls && API.context.resourceUrls[0]) || urlParams.get('url') || urlParams.get('table') || '';
 
-  // ── The fields of the chosen mode ─────────────────────
+  // ── The fields of the chosen mode, and its line of help (the option's data-help) ──
   function showMode() {
     var mode = modeField.value;
     Array.prototype.forEach.call(form.querySelectorAll('[data-modes]'), function(el) {
       el.style.display = el.getAttribute('data-modes').split(' ').indexOf(mode) >= 0 ? '' : 'none';
     });
-    document.getElementById('splitter-mode-help').textContent = MODE_HELP[mode] || '';
+    document.getElementById('splitter-mode-help').textContent = modeField.selectedOptions[0].getAttribute('data-help');
   }
 
   // ── Sliders: the three always add up to 100%, each within its range (the request model's, on the slider) ──

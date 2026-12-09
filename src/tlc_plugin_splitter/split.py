@@ -1,21 +1,43 @@
 # Copyright 2026 3LC Inc.
 # SPDX-License-Identifier: Apache-2.0
-"""How Split decides: part sizes, which rows go where, and the weight revisions. Shared by the check and the job."""
+"""A split's plan: which rows go where, the tables that makes, and what to say of it.
+
+The check and the job plan the same way (:func:`plan_split`); the check answers with the plan's facts, the job makes
+its tables.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from tlc_plugin_sdk.request import RequestProblems
 
+from tlc_plugin_splitter.request import PART_MODES, SplitRequest, SplitTable
+
 if TYPE_CHECKING:
     import numpy as np
     import numpy.typing as npt
+    from tlc_plugin_sdk import JobContext
 
-    from tlc_plugin_splitter.request import SplitRequest
+logger = logging.getLogger(__name__)
+
+
+def plan_split(table: Any, request: SplitRequest) -> Plan | WeightPlan:
+    """What ``request`` makes of ``table``: a cut into parts, or weight revisions.
+
+    Raises:
+        RequestProblems: When the table can't be split so.
+
+    """
+    return plan_parts(table, request) if request.mode in PART_MODES else plan_weights(table, request)
+
+
+def _count(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
 
 def part_sizes(total: int, percents: list[int]) -> list[int]:
@@ -39,7 +61,7 @@ def part_sizes(total: int, percents: list[int]) -> list[int]:
 
 @dataclass
 class Plan:
-    """What a split will make: each part's rows (indices into the source), and what it found deciding."""
+    """A cut into parts: each part's rows (indices into the source), and what the split found deciding."""
 
     rows: int
     parts: dict[str, list[int]] = field(default_factory=dict)
@@ -47,12 +69,34 @@ class Plan:
     found: dict[str, Any] = field(default_factory=dict)
 
     def facts(self) -> dict[str, Any]:
-        """What the page shows: the source's rows, each part's rows (and groups), what the split found."""
+        """What the check answers: the source's rows, each part's rows (and groups), what the split found."""
         facts: dict[str, Any] = {"rows": self.rows, "parts": {name: len(rows) for name, rows in self.parts.items()}}
         if self.groups:
             facts["groups"] = dict(self.groups)
-        facts.update(self.found)
-        return facts
+        return {**facts, **self.found}
+
+    def make(self, ctx: JobContext, table: Any) -> list[SplitTable]:
+        """One table per part: the source with every row outside the part removed."""
+        made: list[SplitTable] = []
+        everything = set(range(self.rows))
+        for name, keep in self.parts.items():
+            if ctx.cancelled:
+                break
+            ctx.progress(percent=100 * len(made) // len(self.parts), label=f"Making {name}")
+            part = table.delete_rows(
+                sorted(everything - set(keep)), table_name=name, description=f"{name} split ({len(keep)} rows)"
+            )
+            made.append(SplitTable(name=name, url=str(part.url), rows=len(keep), groups=self.groups.get(name)))
+            ctx.output("splits", made)
+            logger.info("Made %s: %d rows -> %s", name, len(keep), part.url)
+        return made
+
+    def message(self, made: list[SplitTable]) -> str:
+        """The job's sentence: the rows (and groups) each part got."""
+        parts = ", ".join(
+            f"{t.name}: {_count(t.rows, 'row')}" + (f" ({_count(t.groups, 'group')})" if t.groups else "") for t in made
+        )
+        return f"Split {self.rows} rows into {parts}."
 
 
 def plan_parts(table: Any, request: SplitRequest) -> Plan:
@@ -148,6 +192,12 @@ def _stratified_order(indices: npt.NDArray[np.int64], labels: Any, rng: np.rando
     return np.concatenate(members)[order]
 
 
+#: The sample-weight column a revision adds to a table that has none.
+NEW_WEIGHT_COLUMN = "weight"
+#: The fact a weight plan finds: the rows at a weight above 0.
+WEIGHTED_ROWS = "weighted rows"
+
+
 def sample_weights(table: Any) -> tuple[str | None, Any]:
     """The table's sample-weight column and its values, read without decoding samples.
 
@@ -179,20 +229,70 @@ def sample_weights(table: Any) -> tuple[str | None, Any]:
 
 @dataclass
 class WeightPlan:
-    """The weight revisions a split will make: each one's name and its rows at a weight above 0."""
+    """Weight revisions: each one's name and its rows at a weight above 0, and the weights they start from."""
 
-    rows: int
-    weighted: int
+    request: SplitRequest
     column: str | None
+    weights: Any
+    found: dict[str, Any]
     revisions: list[tuple[str, Any]] = field(default_factory=list)
 
+    @property
+    def rows(self) -> int:
+        """The source's rows."""
+        return len(self.weights)
+
     def facts(self) -> dict[str, Any]:
-        """What the page shows: the source's rows, its weighted rows, each revision's kept rows."""
-        return {
-            "rows": self.rows,
-            "weighted rows": self.weighted,
-            "parts": {name: int(keep.sum()) for name, keep in self.revisions},
-        }
+        """What the check answers: the source's rows, its weighted rows, each revision's kept rows."""
+        return {"rows": self.rows, "parts": {name: int(keep.sum()) for name, keep in self.revisions}, **self.found}
+
+    def make(self, ctx: JobContext, table: Any) -> list[SplitTable]:
+        """One revision per entry: its rows' sample weights changed in place of copying the table.
+
+        weighted_subset sets the rows it leaves out to 0 and keeps every other weight; binary_sweep sets its
+        rows to 1 and the rest to 0. A table without a weight column gets one, every row 1 before the edits.
+        """
+        import numpy as np
+        import tlc
+        from tlc._core.objects.tables.from_table.edited_table import EditedTable
+
+        column, weights, override = self.column, self.weights, None
+        if column is None:
+            column = NEW_WEIGHT_COLUMN
+            override = {"values": {column: tlc.schemas.SampleWeightSchema(default_value=1.0)}}
+        keeps_weights = self.request.mode == "weighted_subset"
+        made: list[SplitTable] = []
+        for name, keep in self.revisions:
+            if ctx.cancelled:
+                break
+            ctx.progress(percent=100 * len(made) // len(self.revisions), label=f"Making {name}")
+            desired = np.where(keep, weights, 0.0) if keeps_weights else keep.astype(np.float64)
+            edits: list[object] = []
+            if override is not None:
+                edits.extend([EditedTable.indices_to_run(list(range(len(weights)))), 1.0])
+            for value in np.unique(desired[desired != weights]).tolist():
+                changed = np.flatnonzero((desired == value) & (desired != weights)).tolist()
+                edits.extend([EditedTable.indices_to_run(changed), float(value)])
+            rows = int(keep.sum())
+            revised = EditedTable(
+                input_table_url=table,
+                url=table.url.create_sibling(name).create_unique(),
+                edits={column: {"runs_and_values": edits}} if edits else {},
+                override_table_rows_schema=override,
+                description=f"{rows} of {len(weights)} rows weighted (seed {self.request.seed}), the others at 0",
+            )
+            revised.ensure_fully_defined()
+            revised.write_to_url()
+            made.append(SplitTable(name=name, url=str(revised.url), rows=rows))
+            ctx.output("splits", made)
+            logger.info("Made %s: %d rows weighted -> %s", name, rows, revised.url)
+        return made
+
+    def message(self, made: list[SplitTable]) -> str:
+        """The job's sentence: the rows kept, or the revisions made."""
+        if self.request.mode == "weighted_subset":
+            return f"Kept {made[0].rows} of {self.found[WEIGHTED_ROWS]} weighted rows in {made[0].name}."
+        return f"Made {len(made)} weight revisions of {self.rows} rows: " + ", ".join(t.name for t in made) + "."
 
 
 def plan_weights(table: Any, request: SplitRequest) -> WeightPlan:
@@ -210,11 +310,11 @@ def plan_weights(table: Any, request: SplitRequest) -> WeightPlan:
     import numpy as np
 
     column, weights = sample_weights(table)
-    if column is None and "weight" in table.rows_schema.values:
-        msg = "The table's weight column is not declared as sample weights"
+    if column is None and NEW_WEIGHT_COLUMN in table.rows_schema.values:
+        msg = f"The table's {NEW_WEIGHT_COLUMN} column is not declared as sample weights"
         raise RequestProblems.one(msg, "table_url")
     positive = np.flatnonzero(weights > 0)
-    plan = WeightPlan(rows=len(weights), weighted=len(positive), column=column)
+    plan = WeightPlan(request=request, column=column, weights=weights, found={WEIGHTED_ROWS: len(positive)})
     rng = np.random.default_rng(request.seed)
     if request.mode == "weighted_subset":
         count = request.keep_count or 0
