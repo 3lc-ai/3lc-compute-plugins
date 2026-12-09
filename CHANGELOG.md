@@ -216,9 +216,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `merged` output (name, URL, rows).
 - **Merge checks the tables as the job will.** As the list changes, the page asks Merge what the merge
   would make (`PLUGIN_API.state.check`): each table's rows beside it, and a line with the new table's
-  project, dataset and name, its rows and its columns. What can't be merged is said by Merge Tables, in the
+  project, dataset and name (numbered if the dataset already has a table of that name), its rows and its
+  columns. What can't be merged is said by Merge Tables, in the
   words the job and the tool use: a table that can't be opened is named by its position, differing columns
-  are named with the tables that lack them, and a first table in no dataset is refused. The job checks the
+  are named with the tables that lack them, columns of one name that hold different kinds of values are
+  refused, and a first table in no dataset is refused. The job checks the
   same before it writes anything. The `/columns` route is gone. A table's row count now shows once two or
   more tables with the same columns are listed, not as each is added, and the grid of differing columns is
   replaced by the sentence.

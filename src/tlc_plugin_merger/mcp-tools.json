@@ -3,12 +3,12 @@
     {
       "name": "merge",
       "title": "Merge tables",
-      "description": "Merge two or more 3LC tables into one new table by stacking their rows.\n\nThe rows come in the order of table_urls. Every table must have the same columns; their row counts may differ. The new table is written to the project of the first table, in its dataset unless dataset_name names another, and keeps its source history. The job reports the table it made as `merged`.",
+      "description": "Merge two or more 3LC tables into one new table by stacking their rows.\n\nThe rows come in the order of table_urls. Every table must have the same, and compatible, columns; their row counts may differ. The new table is written to the project of the first table, in its dataset unless dataset_name names another, and keeps its source history. The job reports the table it made as `merged`.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "table_urls": {
-            "description": "The tables to merge, two or more, in the order their rows are stacked",
+            "description": "The tables to merge, two or more, in the order their rows are stacked; a table may be listed more than once",
             "items": {
               "type": "string"
             },
@@ -23,7 +23,7 @@
           },
           "table_name": {
             "default": "",
-            "description": "The new table's name; empty: made from the tables' names, like a_b_merged",
+            "description": "The new table's name; empty: made from the tables' names, like a_b_merged. Numbered when the dataset already has a table of that name",
             "maxLength": 100,
             "type": "string"
           }

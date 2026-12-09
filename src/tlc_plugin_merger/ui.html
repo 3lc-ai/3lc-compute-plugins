@@ -37,7 +37,7 @@
 <div class="plugin-page plugin-workbench">
   <header class="plugin-page-heading">
     <h1>Merge tables</h1>
-    <p>Combine rows from tables with matching columns.</p>
+    <p>Combine rows from tables with the same, and compatible, columns.</p>
   </header>
 
   <div class="card" style="margin-bottom:16px">
@@ -76,7 +76,7 @@
         <label class="form-label" for="merger-table-name">Output Table Name</label>
         <input type="text" id="merger-table-name" name="table_name" class="form-control" style="max-width:280px"
                placeholder="(Named from the tables)">
-        <div class="form-help">Empty: the name shown, made from the tables' names.</div>
+        <div class="form-help">Empty: the name shown, made from the tables' names. Numbered if the dataset already has a table of that name.</div>
       </div>
       <div class="form-help" id="merger-facts"></div>
       </div>
@@ -93,7 +93,7 @@
   <!-- Merge's jobs: the ones under way and the last that ended, each with its progress, what it did, Open and Stop. -->
   <tlc-job-list heading="Merge table jobs"></tlc-job-list>
 
-  <details class="plugin-help"><summary>How tables are merged</summary><p>Rows are added in the order listed. Use the arrows to change the order. Tables must have the same columns; row counts may differ. The new table retains its source history.</p></details>
+  <details class="plugin-help"><summary>How tables are merged</summary><p>Rows are added in the order listed. Use the arrows to change the order. Tables must have the same, and compatible, columns; row counts may differ. The new table retains its source history.</p></details>
 </div>
 
 <script>
@@ -116,11 +116,6 @@
     field.value = urls.join('\n');
     field.dispatchEvent(new Event('input', { bubbles: true }));
     field.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-
-  // A table's name: its URL's last segment.
-  function tableNameOf(url) {
-    return url.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || url;
   }
 
   function el(tag, cls, text) {
@@ -170,7 +165,8 @@
       var row = el('div', 'merger-table-row', '');
       row.setAttribute('role', 'listitem');
       row.appendChild(el('span', 'merger-pos', String(i + 1)));
-      row.appendChild(el('span', 'merger-name', tableNameOf(url))).title = tableNameOf(url);
+      var name = API.format.tableName(url);
+      row.appendChild(el('span', 'merger-name', name)).title = name;
       row.appendChild(el('span', 'merger-url', url)).title = url;
       row.appendChild(el('span', 'merger-rows', ''));
       row.appendChild(rowButton('↑', 'Move up', 'merger-up', i === 0, url, function() { move(i, -1); }));
@@ -212,7 +208,8 @@
     datasetField.placeholder = facts.dataset || NO_DATASET;
     nameField.placeholder = facts['table name'] || NO_NAME;
     document.getElementById('merger-facts').textContent = facts.rows == null ? ''
-      : 'Makes ' + facts.project + ' / ' + facts.dataset + ' / ' + facts['table name'] + ': ' +
+      : 'Makes ' + facts.project + ' / ' + facts.dataset + ' / ' + facts['table name'] +
+        ' (numbered if that name is taken): ' +
         plural(facts.rows, 'row') + ', the same ' + plural(facts.columns, 'column') + ' in all ' +
         rows.length + ' tables.';
   }

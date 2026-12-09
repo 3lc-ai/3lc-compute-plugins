@@ -21,7 +21,7 @@ from tlc_plugin_sdk.harness import PluginHarness  # noqa: E402
 from tlc_plugin_sdk.request import RequestProblems, validate_request  # noqa: E402
 
 from tlc_plugin_merger import merge  # noqa: E402
-from tlc_plugin_merger.request import MergeRequest  # noqa: E402
+from tlc_plugin_merger.request import MIN_TABLES, MergeRequest  # noqa: E402
 
 PLUGIN_DIR = Path(merger.__file__).parent
 TABLES = "s3://b/projects/p/datasets/d/tables/"
@@ -32,11 +32,17 @@ class _Table:
     """A table of some rows and columns, in a project's dataset."""
 
     def __init__(
-        self, url: str, rows: int = 10, columns: tuple[str, ...] = ("image", "label"), dataset: str = "d"
+        self,
+        url: str,
+        rows: int = 10,
+        columns: tuple[str, ...] = ("image", "label"),
+        dataset: str = "d",
+        kinds: str = "numbers",
     ) -> None:
         self.url = url
         self.rows = rows
         self.columns = list(columns)
+        self.rows_schema = kinds
         self.project_name = "p"
         self.dataset_name = dataset
 
@@ -45,7 +51,10 @@ class _Table:
 
 
 def _fake_tlc(monkeypatch: pytest.MonkeyPatch, *tables: _Table) -> dict[str, Any]:
-    """Replace ``tlc`` with these tables (any other can't be opened); what ``join_tables`` was asked is returned."""
+    """Replace ``tlc`` with these tables (any other can't be opened); what ``join_tables`` was asked is returned.
+
+    Its schemas can be made one when they are the same, asked the way a joined table asks.
+    """
     joined: dict[str, Any] = {}
     by_url = {table.url: table for table in tables}
 
@@ -54,9 +63,20 @@ def _fake_tlc(monkeypatch: pytest.MonkeyPatch, *tables: _Table) -> dict[str, Any
         place = f"s3://b/projects/{kwargs['project_name']}/datasets/{kwargs['dataset_name']}/tables/"
         return types.SimpleNamespace(url=place + kwargs["table_name"])
 
+    def unify_schemas(name: str, schemas: list[str], **kwargs: Any) -> str:
+        assert (name, kwargs) == ("rows", {"strict": False, "try_superset_value_map": True})
+        if len(set(schemas)) > 1:
+            msg = "Schema 'rows.label' has different value types"
+            raise ValueError(msg)
+        return schemas[0]
+
     fake = types.ModuleType("tlc")
     fake.Table = types.SimpleNamespace(from_url=lambda url: by_url[str(url)], join_tables=join_tables)  # type: ignore[attr-defined]
+    helper = types.ModuleType("tlc.helpers.schema_helper")
+    helper.SchemaHelper = types.SimpleNamespace(_unify_schemas=unify_schemas)  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "tlc", fake)
+    monkeypatch.setitem(sys.modules, "tlc.helpers", types.ModuleType("tlc.helpers"))
+    monkeypatch.setitem(sys.modules, "tlc.helpers.schema_helper", helper)
     return joined
 
 
@@ -173,6 +193,25 @@ def test_a_refusal_names_a_few_columns_and_counts_the_rest(monkeypatch: pytest.M
     assert message.endswith("f (not in table 2), and 2 more")
 
 
+def test_columns_of_one_name_and_another_kind_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(A), _Table(B), _Table(C, kinds="texts"))
+    assert _problem(_request(A, B, C)) == {
+        "field": "table_urls",
+        "message": "The tables' columns have the same names but hold different kinds of values: "
+        "choose tables with compatible columns",
+    }
+    assert merge.plan_merge(_request(A, B)).rows == [10, 10]
+
+
+def test_a_table_may_be_listed_more_than_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    joined = _fake_tlc(monkeypatch, _Table(A, 10), _Table(B, 5))
+    events = _run({"table_urls": [A, B, A]})
+    assert events[-1]["event"] == "done", events[-1]
+    assert (joined["tables"], joined["table_name"]) == ([A, B, A], "a_b_a_merged")
+    merged = next(e["value"] for e in events if e["event"] == "output" and e["name"] == "merged")
+    assert merged["rows"] == 25
+
+
 def test_a_first_table_in_no_dataset_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     _fake_tlc(monkeypatch, _Table(A, dataset=""), _Table(B))
     assert _problem(_request())["message"].startswith("The first table is in no project's dataset")
@@ -223,17 +262,27 @@ def test_a_request_merge_refuses_fails_the_job_with_its_sentence(monkeypatch: py
     assert joined == {}
 
 
-def test_columns_of_one_name_and_another_kind_fail_the_job_with_a_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake_tlc(monkeypatch, _Table(A), _Table(B))
-
-    def refuse(tables: list[_Table], **kwargs: Any) -> Any:
-        msg = "Failed to join Tables due to incompatible schemas: col mismatch"
-        raise ValueError(msg)
-
-    monkeypatch.setattr(sys.modules["tlc"].Table, "join_tables", refuse)
+def test_columns_of_another_kind_fail_the_job_before_it_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    joined = _fake_tlc(monkeypatch, _Table(A), _Table(B, kinds="texts"))
     terminal = _run({"table_urls": [A, B]})[-1]
     assert terminal["event"] == "error"
-    assert terminal["message"].startswith("The tables' columns have the same names but hold different kinds of values")
+    assert terminal["message"].startswith("table_urls: The tables' columns have the same names but hold different")
+    assert joined == {}
+
+
+def test_a_write_that_fails_says_what_to_do_and_none_of_the_errors_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(A), _Table(B))
+
+    def fail(tables: list[_Table], **kwargs: Any) -> Any:
+        msg = "PermissionError 403 s3://b/secret"
+        raise OSError(msg)
+
+    monkeypatch.setattr(sys.modules["tlc"].Table, "join_tables", fail)
+    assert _run({"table_urls": [A, B]})[-1] == {
+        "event": "error",
+        "message": "The tables could not be merged: try again, and see the Compute Service's log if it fails again",
+        "job_id": "job-1",
+    }
 
 
 def _stopped_during(monkeypatch: pytest.MonkeyPatch, step: str, tmp_path: Path) -> tuple[dict[str, Any], list[Any]]:
@@ -277,5 +326,5 @@ def test_a_stop_during_the_join_is_too_late_and_the_table_is_reported(
 def test_the_actions_menu_offers_merge_for_2_to_10_tables() -> None:
     manifest = tomllib.loads((PLUGIN_DIR / "plugin.toml").read_text(encoding="utf-8"))
     assert manifest["ui"]["input_types"] == ["table"] * 10
-    assert manifest["ui"]["min_input_count"] == 2
+    assert manifest["ui"]["min_input_count"] == MIN_TABLES
     assert manifest["runtime"]["data_inputs"] == [merge.TABLES]

@@ -14,8 +14,9 @@ from typing import TYPE_CHECKING, Any
 
 from tlc_plugin_sdk.request import RequestProblems
 from tlc_plugin_sdk.shared.tables import open_table
+from tlc_plugin_sdk.shared.tables import table_name as name_of
 
-from tlc_plugin_merger.request import MergedTable, MergeRequest, table_name_of
+from tlc_plugin_merger.request import MergedTable, MergeRequest
 
 if TYPE_CHECKING:
     from tlc_plugin_sdk import JobContext
@@ -63,17 +64,10 @@ class Plan:
                 root_url=ctx.project_root_url or None,
                 if_exists="rename",
             )
-        except Exception as error:
-            # The names of the columns are the same (the plan saw to it); what they hold is not.
-            if "incompatible schemas" in str(error):
-                logger.warning("Merge refused: incompatible schemas (%s)", error)
-                ctx.fail(
-                    "The tables' columns have the same names but hold different kinds of values: "
-                    "choose tables with the same columns"
-                )
+        except Exception:
             logger.exception("Merge failed")
             ctx.fail("The tables could not be merged: try again, and see the Compute Service's log if it fails again")
-        made = MergedTable(name=table_name_of(str(merged.url)), url=str(merged.url), rows=sum(self.rows))
+        made = MergedTable(name=name_of(str(merged.url)), url=str(merged.url), rows=sum(self.rows))
         logger.info("Merged %d tables -> %s", len(self.tables), merged.url)
         return made
 
@@ -88,8 +82,8 @@ def plan_merge(request: MergeRequest) -> Plan:
     """Open the tables of ``request`` and decide where their rows go.
 
     Raises:
-        RequestProblems: When a table can't be opened, the tables' columns differ, or the first table is in no
-            project's dataset.
+        RequestProblems: When a table can't be opened, the tables' columns differ or hold different kinds of
+            values, or the first table is in no project's dataset.
 
     """
     urls = request.table_urls
@@ -98,12 +92,13 @@ def plan_merge(request: MergeRequest) -> Plan:
         try:
             tables.append(open_table(url, TABLES))
         except RequestProblems:
-            msg = f"Table {index + 1} ({table_name_of(url)}) can't be opened: remove it, or choose a table that exists"
+            msg = f"Table {index + 1} ({name_of(url)}) can't be opened: remove it, or choose a table that exists"
             raise RequestProblems.one(msg, TABLES) from None
     columns = [set(table.columns) for table in tables]
     differing = sorted(set.union(*columns) - set.intersection(*columns))
     if differing:
         raise RequestProblems.one(_columns_differ(differing, columns), TABLES)
+    _refuse_other_kinds(tables)
     first = tables[0]
     project, dataset = first.project_name, request.dataset_name or first.dataset_name
     if not project or not dataset:
@@ -117,6 +112,27 @@ def plan_merge(request: MergeRequest) -> Plan:
         dataset=dataset,
         name=request.output_name(),
     )
+
+
+def _refuse_other_kinds(tables: list[Any]) -> None:
+    """Refuse tables whose columns of one name hold different kinds of values, as the join itself would.
+
+    tlc decides this as it makes the joined table's schema and has no public call that asks without writing the
+    table, so this applies the joined table's own rule, the way the joined table calls it.
+    """
+    from tlc.helpers.schema_helper import SchemaHelper
+
+    try:
+        SchemaHelper._unify_schemas(
+            "rows", [table.rows_schema for table in tables], strict=False, try_superset_value_map=True
+        )
+    except ValueError as error:
+        logger.info("Merge refused: the tables' schemas can't be made one (%s)", error)
+        msg = (
+            "The tables' columns have the same names but hold different kinds of values: "
+            "choose tables with compatible columns"
+        )
+        raise RequestProblems.one(msg, TABLES) from None
 
 
 def _columns_differ(differing: list[str], columns: list[set[str]]) -> str:

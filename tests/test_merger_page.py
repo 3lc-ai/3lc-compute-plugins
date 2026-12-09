@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip("tlc_plugin_sdk.request")
 pytest.importorskip("tlc_plugin_merger")
 
-from test_merger import PLUGIN_DIR, A, B, C, _fake_tlc, _Table
+from test_merger import PLUGIN_DIR, A, B, C, D, _fake_tlc, _Table
 from tlc_plugin_sdk.harness import PluginHarness, request_page_problems
 from tlc_plugin_sdk.page_harness import open_page
 
@@ -41,7 +41,7 @@ WAITS = "() => document.querySelector('[data-start]').disabled && document.query
 
 
 def _tables(monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake_tlc(monkeypatch, _Table(A, 10), _Table(B, 1), _Table(C, 5, columns=("image",)))
+    _fake_tlc(monkeypatch, _Table(A, 10), _Table(B, 1), _Table(C, 5, columns=("image",)), _Table(D, kinds="texts"))
 
 
 def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -65,7 +65,9 @@ def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(m
         shown = page.frame.evaluate(SHOWN)
         assert shown["rows"] == ["1 a 10 rows", "2 b 1 row"], "a listed table is not added again"
         assert shown["added"] == [A + " Added", B + " Added"]
-        assert shown["facts"] == "Makes p / d / a_b_merged: 11 rows, the same 2 columns in all 2 tables."
+        assert shown["facts"] == (
+            "Makes p / d / a_b_merged (numbered if that name is taken): 11 rows, the same 2 columns in all 2 tables."
+        )
         assert (shown["dataset"], shown["name"]) == ("d", "a_b_merged")
 
         page.set("#merger-add-table", C)
@@ -75,6 +77,14 @@ def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(m
         shown = page.frame.evaluate(SHOWN)
         assert shown["rows"] == ["1 a", "2 b", "3 c"], "no rows of a merge that can't be made"
         assert (shown["facts"], shown["name"]) == ("", "(Named from the tables)")
+
+        page.frame.click(".merger-table-row:nth-child(3) .merger-remove")
+        page.set("#merger-add-table", D)
+        page.frame.wait_for_function("() => document.querySelector('[data-start]').title.includes('kinds')")
+        assert page.start_button()[2] == (
+            "Tables: The tables' columns have the same names but hold different kinds of values: "
+            "choose tables with compatible columns"
+        )
 
         page.frame.click(".merger-table-row:nth-child(3) .merger-remove")
         page.frame.click(".merger-table-row:nth-child(2) .merger-up")
@@ -114,5 +124,5 @@ def test_a_kept_page_draws_the_list_it_gets_back(monkeypatch: pytest.MonkeyPatch
         page.frame.wait_for_function(FACTS)
         shown = page.frame.evaluate(SHOWN)
         assert shown["rows"] == ["1 a 10 rows", "2 b 1 row"]
-        assert shown["facts"].startswith("Makes p / d / both: 11 rows")
+        assert shown["facts"].startswith("Makes p / d / both (numbered if that name is taken): 11 rows")
         assert page.errors == []

@@ -24,8 +24,8 @@ class MergePlugin(ComputePlugin):
     def run_job(self, ctx: JobContext) -> None:
         """Make the table the plan says, and report it as ``merged``.
 
-        A stop that comes while the tables are opened writes nothing. The join is one call that writes the table,
-        so a stop during it comes too late: the table is reported, and the summary says so.
+        A stop that comes while the tables are opened writes nothing; one that comes during the write is reported
+        with the table, and the summary says so.
         """
         request: MergeRequest = ctx.request
         ctx.progress(percent=0, label="Opening the tables")
