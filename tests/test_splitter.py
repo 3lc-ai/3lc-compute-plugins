@@ -49,8 +49,7 @@ class _Table:
 
 def _fake_tlc(monkeypatch: pytest.MonkeyPatch) -> _Table:
     table = _Table(20)
-    fake_tlc = types.ModuleType("tlc")
-    fake_tlc.Table = types.SimpleNamespace(from_url=lambda url: table)  # type: ignore[attr-defined]
+    fake_tlc = types.SimpleNamespace(Table=types.SimpleNamespace(from_url=lambda url: table))
     monkeypatch.setitem(sys.modules, "tlc", fake_tlc)
     return table
 

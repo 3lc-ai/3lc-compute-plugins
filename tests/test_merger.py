@@ -11,6 +11,7 @@ rejects a ``merge_type`` field. These tests drive ``run_job`` through the record
 from __future__ import annotations
 
 import threading
+import types
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -97,7 +98,6 @@ def test_run_job_reports_result_on_success(monkeypatch: pytest.MonkeyPatch, tmp_
 
 def test_execute_merge_reports_incompatible_schemas_friendlily(monkeypatch: pytest.MonkeyPatch) -> None:
     """A schema-incompatibility failure surfaces the vertical-join explanation, not a raw error."""
-    fake_tlc = type("_T", (), {})()
 
     class _FakeTable:
         @staticmethod
@@ -109,7 +109,7 @@ def test_execute_merge_reports_incompatible_schemas_friendlily(monkeypatch: pyte
             msg = "Failed to join Tables due to incompatible schemas: col mismatch"
             raise ValueError(msg)
 
-    fake_tlc.Table = _FakeTable  # type: ignore[attr-defined]
+    fake_tlc = types.SimpleNamespace(Table=_FakeTable)
 
     import sys
 
