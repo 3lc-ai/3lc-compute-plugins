@@ -86,6 +86,8 @@
 
 /* One line kept free for Compute Metrics' reason, so the page does not move as it comes and goes. */
 .image-metrics-run-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
+/* One line kept free for what a run would make: it empties after each edit until the check answers again. */
+.image-metrics-facts { min-height: 1lh; }
 </style>
 
 <div class="plugin-page plugin-workbench" id="image-metrics-page">
@@ -147,7 +149,7 @@
         <input type="text" id="image-metrics-output-name-suffix" name="output_name_suffix" class="form-control"
                placeholder="Appended to each table's name" style="font-size:11px">
         <div class="form-help">The suffix is appended to each input table name to create the output table (e.g. "train" becomes "train-metrics").</div>
-        <div class="form-help" id="image-metrics-facts"></div>
+        <div class="form-help image-metrics-facts" id="image-metrics-facts"></div>
       </div>
     </div>
     <!-- The preset the form is unchanged from, which the run stamps as used; set as the job starts. -->

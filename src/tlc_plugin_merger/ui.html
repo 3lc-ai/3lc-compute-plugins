@@ -46,6 +46,8 @@
 
 /* One line kept free for Merge Tables' reason, so the page does not move as it comes and goes. */
 .merger-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
+/* One line kept free for what a merge would make: it empties after each edit until the check answers again. */
+.merger-facts { min-height: 1lh; }
 </style>
 
 <div class="plugin-page plugin-workbench">
@@ -95,7 +97,7 @@
                placeholder="(Named from the tables)">
         <div class="form-help">Empty: the name shown, made from the tables' names. Numbered if the dataset already has a table of that name.</div>
       </div>
-      <div class="form-help" id="merger-facts"></div>
+      <div class="form-help merger-facts" id="merger-facts"></div>
       </div>
       </div><!-- /plugin-form-columns -->
       <hr class="divider">
