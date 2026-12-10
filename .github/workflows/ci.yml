@@ -73,6 +73,11 @@ jobs:
       - name: Install base deps + dev group
         run: uv sync --locked --group dev
 
+      # ty needs the installed dependencies to resolve imports, so it runs here rather than
+      # beside ruff. Config lives in ty.toml.
+      - name: Type check (ty)
+        run: uv run --no-sync ty check
+
       - name: Check distribution and manifest versions
         run: uv run --no-sync python scripts/release_version.py
 

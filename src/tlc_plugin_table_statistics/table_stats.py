@@ -63,22 +63,22 @@ class _ColAccum:
             return  # nothing to accumulate
 
         if self.kind == "bool":
-            for v in pc.value_counts(arr):
+            for v in pc.value_counts(arr):  # ty: ignore[missing-attribute]
                 self._value_counts[str(v["values"].as_py())] += v["counts"].as_py()
             return
 
         if self.kind == "numeric":
-            valid = pc.drop_null(arr)
+            valid = pc.drop_null(arr)  # ty: ignore[missing-attribute]
             n = len(valid)
             if n == 0:
                 return
-            batch_min = _safe_scalar(pc.min(valid))
-            batch_max = _safe_scalar(pc.max(valid))
+            batch_min = _safe_scalar(pc.min(valid))  # ty: ignore[missing-attribute]
+            batch_max = _safe_scalar(pc.max(valid))  # ty: ignore[missing-attribute]
             if batch_min is not None:
                 self._min = batch_min if self._min is None else min(self._min, batch_min)
             if batch_max is not None:
                 self._max = batch_max if self._max is None else max(self._max, batch_max)
-            self._sum += _safe_scalar(pc.sum(valid)) or 0.0
+            self._sum += _safe_scalar(pc.sum(valid)) or 0.0  # ty: ignore[missing-attribute]
             # sum of squares for std
             try:
                 import numpy as np
@@ -91,7 +91,7 @@ class _ColAccum:
             return
 
         if self.kind in ("categorical", "label"):
-            for v in pc.value_counts(arr):
+            for v in pc.value_counts(arr):  # ty: ignore[missing-attribute]
                 raw = v["values"].as_py()
                 if self._value_map and raw is not None:
                     label = self._value_map.get(float(raw), str(raw))
@@ -311,7 +311,7 @@ def _compute_progressive(session: StatsSession) -> None:
         for name, accum in session._accums.items():
             if accum.kind == "numeric" and name in arrays:
                 try:
-                    valid = pc.drop_null(arrays[name])
+                    valid = pc.drop_null(arrays[name])  # ty: ignore[missing-attribute]
                     if len(valid) > 0:
                         session._histograms[name] = _compute_histogram(valid, bins=20)
                 except Exception:

@@ -4,25 +4,20 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
+from tlc_plugin_sdk import JobContext
 from tlc_plugin_sdk.shared import aliases
 
 import tlc_plugin_importer as imp
 
 
-class _Ctx:
-    def __init__(self) -> None:
-        self.logs: list[str] = []
-        self.progress_calls: list[dict[str, Any]] = []
-
-    def log(self, msg: str) -> None:
-        self.logs.append(msg)
-
-    def progress(self, **kw: Any) -> None:
-        self.progress_calls.append(kw)
+@pytest.fixture
+def ctx(tmp_path: Path) -> JobContext:
+    return JobContext("alias-test", {}, tmp_path, sink=lambda e: None, cancel_event=threading.Event())
 
 
 @pytest.fixture
@@ -46,26 +41,26 @@ def fakes(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("enabled", [True, "true", "1"])
-def test_legacy_copy_request_fails_before_alias_or_copy(fakes, enabled):
+def test_legacy_copy_request_fails_before_alias_or_copy(fakes, ctx, enabled):
     with pytest.raises(imp.JobFailed, match="Import no longer copies source data") as refused:
         imp._maybe_register_alias(
             {"project_name": "Fire", "alias_copy_to_root": enabled, "alias_copy_target": "s3://b/images"},
             "/data/fire",
-            _Ctx(),
+            ctx,
         )
     assert not fakes
     # Storage cannot upload a host folder; the refusal must not send anyone there for it.
     assert "aws s3 sync" in str(refused.value) and "in Storage first" not in str(refused.value)
 
 
-def test_no_copy_without_the_checkbox(fakes: dict[str, Any]) -> None:
+def test_no_copy_without_the_checkbox(fakes: dict[str, Any], ctx: JobContext) -> None:
     base = {"project_name": "Fire", "alias_folder": "/data/fire", "alias_copy_target": "s3://b/p/Fire/data/fire"}
-    imp._maybe_register_alias({**base, "alias_copy_to_root": "false"}, "/data/fire", _Ctx())
+    imp._maybe_register_alias({**base, "alias_copy_to_root": "false"}, "/data/fire", ctx)
     assert "copy" not in fakes and fakes["register"]["remote_path"] is None
 
 
-def test_alias_disabled_means_nothing_happens(fakes: dict[str, Any]) -> None:
-    assert imp._maybe_register_alias({"project_name": "Fire", "alias_enabled": "false"}, "/data/fire", _Ctx()) is None
+def test_alias_disabled_means_nothing_happens(fakes: dict[str, Any], ctx: JobContext) -> None:
+    assert imp._maybe_register_alias({"project_name": "Fire", "alias_enabled": "false"}, "/data/fire", ctx) is None
     assert not fakes
 
 
@@ -90,7 +85,7 @@ def test_the_project_root_choice_reaches_the_writers_and_the_forms() -> None:
     assert "payload.project_root_url = _tlcGetProjectRoot('csv');" in ui
 
 
-def test_custom_alias_points_to_source_without_copy(fakes):
+def test_custom_alias_points_to_source_without_copy(fakes, ctx):
     imp._maybe_register_alias(
         {
             "project_name": "Fire",
@@ -99,7 +94,7 @@ def test_custom_alias_points_to_source_without_copy(fakes):
             "project_root_url": "s3://b/projects/",
         },
         "s3://b/images",
-        _Ctx(),
+        ctx,
     )
     assert "copy" not in fakes
     assert fakes["register"]["alias_token"] == "MY_IMAGES"
