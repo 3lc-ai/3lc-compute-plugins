@@ -3,7 +3,7 @@
 """Image Metrics' saved presets, as relative Litestar route handlers.
 
 Returned by ``ImageMetricsPlugin.get_route_handlers()`` and served by the plugin's own app under
-``/api/plugins/image-metrics/``: the preset bar's list, save, get and delete. Jobs, their check and their list are
+``/api/plugins/image-metrics/``: the preset bar's list, save and delete. Jobs, their check and their list are
 the host's. Handlers are ``def`` (Litestar runs them in a threadpool) because the config store blocks.
 """
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
-from litestar import Response, get, post
+from litestar import get, post
 from litestar.params import FromPath
 
 if TYPE_CHECKING:
@@ -47,16 +47,6 @@ def get_route_handlers() -> list[BaseRouteHandler]:
         )
         return {"id": config.id, "created": config.created}
 
-    @get("/configs/{config_id:str}", sync_to_thread=True)
-    def get_config(config_id: FromPath[str]) -> Response[dict[str, Any]]:
-        from tlc_plugin_image_metrics.config_store import config_store
-
-        store = config_store()
-        existing = store.get_config(config_id)
-        if not existing:
-            return Response({"error": "Not found"}, status_code=404)
-        return Response(asdict(existing))
-
     @post("/configs/{config_id:str}/delete", status_code=200, sync_to_thread=True)
     def delete_config(config_id: FromPath[str]) -> dict[str, Any]:
         from tlc_plugin_image_metrics.config_store import config_store
@@ -69,6 +59,5 @@ def get_route_handlers() -> list[BaseRouteHandler]:
     return [
         list_configs,
         save_config,
-        get_config,
         delete_config,
     ]

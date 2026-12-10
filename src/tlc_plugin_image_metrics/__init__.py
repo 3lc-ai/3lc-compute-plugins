@@ -62,19 +62,18 @@ class ImageMetricsPlugin(ComputePlugin):
     def run_job(self, ctx: JobContext) -> None:
         """Measure the tables the plan says, one after another, reporting each new table as ``tables``.
 
-        A finished run stamps the preset it came from (``config_id``), and its summary says what was measured and
-        which images of each table could not be read, and why.
+        Its summary says what was measured and which images of each table could not be read, and why; a job stopped
+        before its first table has none. A run that made every table stamps the preset it came from (``config_id``).
         """
         request: ImageMetricsRequest = ctx.request
         ctx.progress(percent=0, label="Opening the tables")
         plan = plan_metrics(request)
-        made, unreadable = plan.make(ctx)
-        if ctx.cancelled:
+        done = plan.make(ctx)
+        if not done:
             return
-        _stamp_last_run(request.config_id)
-        details: dict[str, Any] = {"images": plan.images, "metrics": len(request.metric_ids)}
-        details.update({f"images of {name} that could not be read": which for name, which in unreadable.items()})
-        ctx.output("summary", {"message": plan.message(made), "details": details})
+        if len(done) == len(plan.tables):
+            _stamp_last_run(request.config_id)
+        ctx.output("summary", plan.summary(done, stopped=ctx.cancelled))
 
     def get_route_handlers(self) -> list[Any]:
         """Serve Image Metrics' saved presets as relative Litestar handlers."""

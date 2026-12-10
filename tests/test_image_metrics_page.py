@@ -34,9 +34,10 @@ def test_the_page_and_the_tool_are_the_request_model() -> None:
     assert request_page_problems(PLUGIN_DIR) == []
 
 
-def test_the_page_lists_its_jobs_under_the_form() -> None:
+def test_the_page_lists_its_jobs_under_the_form_and_its_help_under_them() -> None:
     page = (PLUGIN_DIR / "ui.html").read_text(encoding="utf-8")
     assert page.index("data-start") < page.index('<tlc-job-list heading="Image metrics jobs">')
+    assert page.index("</tlc-job-list>") < page.index('<details class="plugin-help">')
 
 
 # What the page shows: each row's image columns, the chosen metrics and their count, the facts line, and why each
@@ -53,6 +54,12 @@ SHOWN = """() => ({
 CARDS = """() => [...document.querySelectorAll('.image-metrics-metric-card')].every(card => card.tagName === 'BUTTON'
   && card.type === 'button' && card.getAttribute('aria-pressed') === String(card.classList.contains('selected')))"""
 FACTS = "() => document.getElementById('image-metrics-facts').textContent"
+# The facts line's height and the room it keeps, and where in the page the start button under it is.
+ROOM = """() => ({
+  height: document.getElementById('image-metrics-facts').offsetHeight,
+  kept: document.getElementById('image-metrics-facts').style.minHeight,
+  below: document.querySelector('[data-start]').getBoundingClientRect().top + window.scrollY,
+})"""
 WAITS = "() => document.querySelector('[data-start]').disabled && document.querySelector('[data-start]').title"
 READY = "() => !document.querySelector('[data-start]').disabled"
 # The preset bar has its list, and has opened the form on a draft or the defaults.
@@ -97,7 +104,7 @@ def test_the_page_shows_each_tables_image_columns_and_starts_a_job(monkeypatch: 
         page.frame.wait_for_function(FACTS)
         shown = page.frame.evaluate(SHOWN)
         assert shown["rows"] == ["image", "front back"]
-        assert shown["facts"] == "Makes photos-metrics, scans-metrics: 8 images to measure."
+        assert shown["facts"] == "Makes photos-metrics and scans-metrics: 8 images to measure."
 
         page.frame.click("#image-metrics-select-none")
         page.frame.wait_for_function("() => document.querySelector('[data-start]').title.startsWith('Metrics')")
@@ -131,6 +138,37 @@ def test_the_page_shows_each_tables_image_columns_and_starts_a_job(monkeypatch: 
                 "config_id": "",
             }
         ], "the run body is the page's fields, nothing else"
+        assert page.errors == []
+
+
+def test_the_facts_line_names_many_tables_by_first_and_last_and_keeps_its_room(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_tlc(monkeypatch, _photos(), _scans(), _Table(SCORES, image=["red.png", "gray.png"]))
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.frame.wait_for_function(PRESETS)
+        one_line = page.frame.evaluate(ROOM)["height"]
+        page.set("#image-metrics-tables", [PHOTOS, SCANS, SCORES])
+        page.frame.wait_for_function(FACTS)
+        assert page.frame.evaluate(FACTS) == "Makes 3 tables, photos-metrics to scores-metrics: 10 images to measure."
+        room = page.frame.evaluate(ROOM)
+        assert room["height"] > one_line, "the line wraps in the harness's narrow frame"
+
+        page.set("#image-metrics-output-name-suffix", "q")
+        asking = page.frame.evaluate(ROOM)
+        assert page.frame.evaluate(FACTS) == ""
+        assert (asking["height"], asking["below"]) == (room["height"], room["below"]), "while the check is asked"
+        page.frame.wait_for_function("() => document.getElementById('image-metrics-facts').textContent.includes('-q:')")
+        room = page.frame.evaluate(ROOM)
+        assert room["kept"] == "", "the check answered: the room is the line's own"
+
+        page.frame.click("#image-metrics-select-none")
+        page.frame.wait_for_function("() => document.querySelector('[data-start]').title.startsWith('Metrics:')")
+        refused = page.frame.evaluate(ROOM)
+        assert (refused["height"], refused["below"]) == (room["height"], room["below"]), "through a refusal"
+
+        page.set("#image-metrics-tables", [])
+        assert page.frame.evaluate(ROOM)["kept"] == "", "no table is never checked: no room kept"
         assert page.errors == []
 
 

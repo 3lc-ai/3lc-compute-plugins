@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from PIL import UnidentifiedImageError
+from tlc_plugin_sdk import JobFailed
 from tlc_plugin_sdk.request import RequestProblems
 from tlc_plugin_sdk.shared.tables import open_table
 from tlc_plugin_sdk.shared.tables import table_name as name_of
@@ -28,6 +29,8 @@ logger = logging.getLogger(__name__)
 
 #: The request field every refusal about a table is about.
 TABLES = "table_urls"
+#: The request field a refusal about the chosen metrics is about.
+METRIC_IDS = "metric_ids"
 #: How many images are read and measured at once.
 MAX_WORKERS = 8
 #: How many images are measured between two progress reports.
@@ -51,11 +54,12 @@ def _count(n: int, word: str) -> str:
 
 @dataclass
 class Listed:
-    """A listed table, opened: the table, its rows and its image columns."""
+    """A listed table, opened: the table, its rows, its columns and its image columns."""
 
     url: str
     table: Any
     rows: int
+    columns: list[str]
     image_columns: list[str]
 
     @property
@@ -67,6 +71,11 @@ class Listed:
     def images(self) -> int:
         """The images to measure: one per row and image column."""
         return self.rows * len(self.image_columns)
+
+    @property
+    def several_columns(self) -> bool:
+        """Whether it has more than one image column: its rows are then named with their column too."""
+        return len(self.image_columns) > 1
 
 
 @dataclass
@@ -83,6 +92,15 @@ class Failure:
     row: int
     column: str
     reason: str
+
+
+@dataclass
+class Measured:
+    """A table measured: its source, the table made of it, and which of its images could not be read ('' if none)."""
+
+    listed: Listed
+    table: MeasuredTable
+    unreadable: str
 
 
 def _reason(error: Exception) -> str:
@@ -123,12 +141,23 @@ class Plan:
         """The name of the table ``listed``'s measurements go to: its own name, a hyphen and the suffix."""
         return f"{listed.name}-{self.request.output_name_suffix}"
 
+    def new_url(self, listed: Listed) -> Any:
+        """Where ``listed``'s new table goes: beside it, by :meth:`new_name`, numbered by tlc when that is taken."""
+        return listed.table.url.create_sibling(self.new_name(listed)).create_unique()
+
+    def _name_now(self, listed: Listed) -> str:
+        """The name ``listed``'s new table would get now; :meth:`new_name` when the location can't be looked at."""
+        try:
+            return name_of(str(self.new_url(listed)))
+        except Exception as error:
+            logger.info("Could not look for a free name beside %s: %s", listed.url, error)
+            return self.new_name(listed)
+
     def columns(self, listed: Listed) -> dict[tuple[str, str], str]:
         """The column each image column's metric goes to: the metric's id, or with several image columns, the image
         column's name and the metric's."""
-        several = len(listed.image_columns) > 1
         return {
-            (column, metric): f"{column}_{metric}" if several else metric
+            (column, metric): f"{column}_{metric}" if listed.several_columns else metric
             for column in listed.image_columns
             for metric in self.request.metric_ids
         }
@@ -139,42 +168,40 @@ class Plan:
             "images": self.images,
             "rows per table": [listed.rows for listed in self.tables],
             "image columns per table": [listed.image_columns for listed in self.tables],
-            "new tables": [self.new_name(listed) for listed in self.tables],
+            "new tables": [self._name_now(listed) for listed in self.tables],
         }
 
-    def make(self, ctx: JobContext) -> tuple[list[MeasuredTable], dict[str, str]]:
+    def make(self, ctx: JobContext) -> list[Measured]:
         """Measure each table's images and write its new table, reporting the tables made as ``tables`` as they are
         written; the first is what Open opens.
 
         A stop ends the work before the next table, or between two images, and the table being measured is not
-        written; the tables already written stay.
-
-        Returns:
-            The tables made, and the images that could not be read (:func:`unreadable_images`), by the name of each
-            table that had some.
-
+        written; the tables already written stay. A table that fails the job says what was made before it.
         """
-        made: list[MeasuredTable] = []
-        unreadable: dict[str, str] = {}
+        done: list[Measured] = []
         measured = 0
         for listed in self.tables:
             if ctx.cancelled:
                 break
-            values, failed = self._measure(ctx, listed, measured)
-            if ctx.cancelled:
-                break
-            measured += listed.images
-            ctx.progress(
-                percent=round(100 * measured / self.images, 1) if self.images else 100,
-                label=f"{listed.name}: writing {self.new_name(listed)}",
-            )
-            made.append(self._write(ctx, listed, values))
-            ctx.output("tables", made)
-            if len(made) == 1:
-                ctx.result(made[0].url)
-            if failed:
-                unreadable[listed.name] = unreadable_images(failed, several_columns=len(listed.image_columns) > 1)
-        return made, unreadable
+            try:
+                values, failed = self._measure(ctx, listed, measured)
+                if ctx.cancelled:
+                    break
+                measured += listed.images
+                ctx.progress(
+                    percent=round(100 * measured / self.images, 1) if self.images else 100,
+                    label=f"{listed.name}: writing {self.new_name(listed)}",
+                )
+                table = self._write(ctx, listed, values)
+            except JobFailed:
+                if done:
+                    ctx.output("summary", self.summary(done, failed=self.new_name(listed)))
+                raise
+            done.append(Measured(listed, table, unreadable_images(failed, listed.several_columns) if failed else ""))
+            ctx.output("tables", [m.table for m in done])
+            if len(done) == 1:
+                ctx.result(table.url)
+        return done
 
     def _measure(self, ctx: JobContext, listed: Listed, measured: int) -> tuple[dict[str, list[float]], list[Failure]]:
         """Each new column's values for ``listed``'s rows (NaN where an image can't be read), and the images that
@@ -222,14 +249,14 @@ class Plan:
                         )
             if listed.rows and unread == listed.rows:
                 ctx.fail(
-                    f"No image in {column} of {listed.name} could be read: check the table's aliases and the "
-                    "storage's credentials"
+                    f"No image in column '{column}' of {listed.name} could be read: check the table's aliases and "
+                    "the storage's credentials"
                 )
         return values, failed
 
     def _write(self, ctx: JobContext, listed: Listed, values: dict[str, list[float]]) -> MeasuredTable:
-        """The new table: ``listed``'s table, its source history kept, with a column per measurement. One call writes
-        it."""
+        """The new table: ``listed``'s table, its source history kept, with a column per measurement, written at
+        :meth:`new_url`. One call writes it."""
         import tlc
         from tlc._core.objects.tables.from_table.edited_table import EditedTable
 
@@ -240,19 +267,42 @@ class Plan:
                 override_table_rows_schema={"values": {column: tlc.schemas.Float32Schema() for column in values}},
                 edits={column: {"runs_and_values": _runs(column_values)} for column, column_values in values.items()},
                 description=f"Image metrics: {', '.join(self.request.metric_ids)}",
-                url=listed.table.url.create_sibling(name),
+                url=self.new_url(listed),
             )
             table.ensure_fully_defined()
+            url = str(table.write_to_url())
         except Exception:
             logger.exception("Writing %s failed", name)
             ctx.fail(f"{name} could not be written: {TRY_AGAIN}")
-        logger.info("Measured %s -> %s", listed.url, table.url)
-        return MeasuredTable(name=name, url=str(table.url), rows=listed.rows, columns=list(values))
+        logger.info("Measured %s -> %s", listed.url, url)
+        return MeasuredTable(name=name_of(url), url=url, rows=listed.rows, columns=list(values))
 
     def message(self, made: list[MeasuredTable]) -> str:
         """The job's sentence: the images measured, with how many metrics, into which tables."""
         metrics = _count(len(self.request.metric_ids), "metric")
         return f"Measured {_count(self.images, 'image')} with {metrics}: {', '.join(t.name for t in made)}."
+
+    def summary(self, done: list[Measured], stopped: bool = False, failed: str = "") -> dict[str, Any]:
+        """The job's summary: what it measured, and which images of each table could not be read, and why.
+
+        A job stopped or failed before its last table says which tables it made; one stopped too late says so.
+        """
+        made = [m.table for m in done]
+        if len(done) < len(self.tables):
+            message = f"Measured {len(done)} of {len(self.tables)} tables: {', '.join(t.name for t in made)}. "
+            message += f"{failed} failed." if failed else "The job was stopped."
+        elif stopped:
+            message = "The job finished before it could be stopped. " + self.message(made)
+        else:
+            message = self.message(made)
+        details: dict[str, Any] = {
+            "images": sum(m.listed.images for m in done),
+            "metrics": len(self.request.metric_ids),
+        }
+        details.update({
+            f"images of {m.listed.name} that could not be read": m.unreadable for m in done if m.unreadable
+        })
+        return {"message": message, "details": details}
 
 
 def _runs(values: list[float]) -> list[Any]:
@@ -268,7 +318,8 @@ def plan_metrics(request: ImageMetricsRequest) -> Plan:
     ``None`` also for a table whose columns could not be read.
 
     Raises:
-        RequestProblems: When a table can't be opened, its columns can't be read, or it has no image columns.
+        RequestProblems: When a table can't be opened, its columns can't be read, or it has no image columns; or,
+            about the metrics, when a table already has a column a measurement would be written to.
 
     """
     found = [_open(url) for url in request.table_urls]
@@ -287,20 +338,38 @@ def plan_metrics(request: ImageMetricsRequest) -> Plan:
         if not listed.image_columns:
             msg = f"{table} has no image columns: remove it, or choose a table with images"
             raise RequestProblems.one(msg, TABLES, facts=facts)
-    return Plan(request, [listed for listed in found if isinstance(listed, Listed)])
+    plan = Plan(request, [listed for listed in found if isinstance(listed, Listed)])
+    for position, listed in enumerate(plan.tables, start=1):
+        own = set(listed.columns)
+        taken = {(column, metric): name for (column, metric), name in plan.columns(listed).items() if name in own}
+        if taken:
+            names = list(taken.values())
+            metrics = [metric for metric in request.metric_ids if any(m == metric for _, m in taken)]
+            has = f"a column {names[0]}" if len(names) == 1 else f"columns {', '.join(names)}"
+            msg = f"Table {position} ({listed.name}) already has {has}: deselect {_and(metrics)}, or remove the table"
+            raise RequestProblems.one(msg, METRIC_IDS, facts=facts)
+    return plan
+
+
+def _and(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
 
 
 def _open(url: str) -> Listed | Unread | None:
-    """The table at ``url`` with its rows and image columns; ``None`` when it can't be opened."""
+    """The table at ``url`` with its rows, columns and image columns; ``None`` when it can't be opened or counted."""
     from tlc_plugin_sdk.shared.modality import detect_modality_from_table
 
     try:
         table = open_table(url, TABLES)
-        rows = len(table)
     except RequestProblems:
         return None
     try:
-        return Listed(url, table, rows, list(detect_modality_from_table(table).image_columns))
+        rows = len(table)
+    except Exception as error:
+        logger.info("Could not count the rows of table %s: %s", url, error)
+        return None
+    try:
+        return Listed(url, table, rows, list(table.columns), list(detect_modality_from_table(table).image_columns))
     except Exception as error:
         logger.info("Could not read the columns of table %s: %s", url, error)
         return Unread(rows)

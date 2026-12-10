@@ -11,6 +11,7 @@ from typing import Any, ClassVar
 from pydantic import BaseModel, Field, field_validator
 from tlc_plugin_sdk.request import RunRequest
 from tlc_plugin_sdk.shared.tables import TableName, table_label
+from tlc_plugin_sdk.shared.url_utils import normalize_url
 
 from tlc_plugin_image_metrics.metrics import ALL_METRIC_IDS, CATEGORIES, METRIC_BY_ID, METRICS, RECOMMENDED
 
@@ -18,7 +19,7 @@ from tlc_plugin_image_metrics.metrics import ALL_METRIC_IDS, CATEGORIES, METRIC_
 class MeasuredTable(BaseModel):
     """A table an Image Metrics job made: its source's rows, with a column per metric and image column."""
 
-    name: str = Field(description="The new table's name")
+    name: str = Field(description="The new table's name, numbered when the name it is made from was taken")
     url: str = Field(description="The new table's URL")
     rows: int = Field(description="Its rows: the source table's")
     columns: list[str] = Field(description="The columns the measurements were written to")
@@ -35,11 +36,11 @@ class ImageMetricsRequest(RunRequest):
     """Measure the images of one or more 3LC tables and write the measurements as new tables.
 
     Every image column of every table (a column of image paths; a table without one is refused) is measured with
-    each chosen metric. Each table gets a new table beside it,
-    named <table>-<output_name_suffix>, that keeps its rows and its source history and adds a column per metric
-    (named after the metric, or <image column>_<metric> when the table has several image columns); an image that
-    can't be read gets no value (NaN). The tables are measured one after another, and the job reports each new
-    table as `tables` as soon as it is written.
+    each chosen metric. Each table gets a new table beside it, named <table>-<output_name_suffix> and numbered when
+    a table of that name exists, that keeps its rows and its source history and adds a column per metric (named
+    after the metric, or <image column>_<metric> when the table has several image columns); a table that already
+    has such a column is refused. An image that can't be read gets no value (NaN). The tables are measured one
+    after another, and the job reports each new table as `tables` as soon as it is written.
     """
 
     tool: ClassVar[str] = "image_metrics"
@@ -67,10 +68,10 @@ class ImageMetricsRequest(RunRequest):
         description="The saved preset the page's form came from, whose last use the run records; leave it empty",
     )
 
-    @field_validator("table_urls", "metric_ids", mode="before")
+    @field_validator("metric_ids", mode="before")
     @classmethod
     def _one_per_line(cls, value: object) -> object:
-        # The page sends its list of tables, and the metrics it keeps as text, one per line.
+        # The page keeps the metrics in a text field, one per line.
         if isinstance(value, str):
             return [line for line in value.splitlines() if line.strip()]
         return value
@@ -84,7 +85,7 @@ class ImageMetricsRequest(RunRequest):
         if any(not url for url in value):
             msg = "Every table needs a URL: remove the empty one"
             raise ValueError(msg)
-        if len(set(value)) < len(value):
+        if len({normalize_url(url) for url in value}) < len(value):
             msg = "List each table once: remove the repeat"
             raise ValueError(msg)
         return value

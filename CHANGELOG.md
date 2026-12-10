@@ -13,8 +13,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Split's, Merge's and Image Metrics' pages keep their height while the form is edited. The line of what
   the job would make (Split's under the seed) emptied at each edit, a slider step or a keystroke, and came
   back a moment later, so everything below it moved. Split's row counts beside the sliders keep their room
-  too, also when a count runs to two lines, and Split keeps both through a refusal on the way ("10, 10"
-  while typing "10, 100"). A weight sweep's line names its first and last revision, so it stays one line.
+  too, also when a count runs to two lines, and Split and Image Metrics keep that room through a refusal on
+  the way ("10, 10" while typing "10, 100"). A weight sweep's line names its first and last revision, and
+  Image Metrics' line its first and last new table when it makes more than two, so each stays one line.
+
+- A second Image Metrics run on a table no longer overwrites the first run's table. A new table whose name
+  is taken is numbered (`photos-metrics_0000`), and the line under the suffix names each table as it will be
+  numbered.
+
+- Image Metrics fails a job whose new table could not be written, saying so. It used to report the table as
+  made: the write that defining the table does on the side only logged a failure, and was skipped where
+  the location can't be written to.
+
+- Image Metrics no longer replaces a column the table already has. A metric whose column a table already
+  holds (measuring `photos-metrics` again, or a table with a `contrast` of its own) is refused: Compute
+  Metrics names the table and the columns, and says which metrics to deselect.
+
+- Image Metrics names a table whose rows can't be counted (a derived table whose input is gone) as one that
+  can't be opened, by its position; the check used to fail with the error's text. Two spellings of one table
+  (`~/data/photos` and its full path) are a repeat in its list.
 
 - A COCO import of several splits keeps every split's images. The URL alias followed the first split's images
   folder once the project name was typed after the annotations path, so the other splits' tables pointed
@@ -119,6 +136,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   form with the preset's, its tables included. A run from a preset the form is unchanged from records its
   last use.
 - A saved config now holds `table_urls`. Requires SDK 0.5.5.
+- The `GET /configs/{id}` route is gone: the bar lists, saves and deletes presets, and never reads one alone.
 
 #### Data movement
 
@@ -270,7 +288,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **One Image Metrics job measures every listed table**, one after another, where each table was a job of
   its own. Each new table is reported as the `tables` output (name, URL, rows and the columns written) as
   soon as it is written, and Open opens the first. A stop ends the work before the next table or between two
-  images, and the table being measured is not written.
+  images, and the table being measured is not written. A job stopped or failed between tables says which it
+  made ("Measured 1 of 3 tables: photos-metrics. scans-metrics failed."), and one stopped too late to prevent
+  its last table says it finished before it could be stopped.
 - **Image Metrics checks the tables as the job will.** As the form changes, the page asks Image Metrics what
   the job would measure (`PLUGIN_API.state.check`): each table's image columns in its row, and a line naming
   the new tables and the images to measure. A table that can't be opened or has no image columns is named by
@@ -291,6 +311,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Service's log, and an image column none of whose images can be read fails the job, saying to check the
   table's aliases and the storage's credentials. Image Metrics needs plugin SDK 0.8 in its environment
   (`RunRequest`, `ctx.request` and `ctx.output`, the `image_metrics` extra).
+- **Image Metrics says what its measurements are for under How to use the measurements**, at the page's
+  foot, where its banner used to: cross-plot them in the Dashboard to find dark, blurry or noisy images, and
+  after a training run, against per-sample loss, false positives or embeddings.
 - **Merge stays as it was while you are elsewhere in the Hub.** Merge asks to be kept (`[ui] capabilities
   = ["keep"]`): the listed tables, their order and the output's names are there when you come back, also
   after a reload, unless the page opens for other tables; Reset in its heading starts it over.

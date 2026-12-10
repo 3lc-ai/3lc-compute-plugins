@@ -3,7 +3,7 @@
     {
       "name": "image_metrics",
       "title": "Measure image quality",
-      "description": "Measure the images of one or more 3LC tables and write the measurements as new tables.\n\nEvery image column of every table (a column of image paths; a table without one is refused) is measured with each chosen metric. Each table gets a new table beside it, named <table>-<output_name_suffix>, that keeps its rows and its source history and adds a column per metric (named after the metric, or <image column>_<metric> when the table has several image columns); an image that can't be read gets no value (NaN). The tables are measured one after another, and the job reports each new table as `tables` as soon as it is written.",
+      "description": "Measure the images of one or more 3LC tables and write the measurements as new tables.\n\nEvery image column of every table (a column of image paths; a table without one is refused) is measured with each chosen metric. Each table gets a new table beside it, named <table>-<output_name_suffix> and numbered when a table of that name exists, that keeps its rows and its source history and adds a column per metric (named after the metric, or <image column>_<metric> when the table has several image columns); a table that already has such a column is refused. An image that can't be read gets no value (NaN). The tables are measured one after another, and the job reports each new table as `tables` as soon as it is written.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -79,7 +79,7 @@
               "description": "A table an Image Metrics job made: its source's rows, with a column per metric and image column.",
               "properties": {
                 "name": {
-                  "description": "The new table's name",
+                  "description": "The new table's name, numbered when the name it is made from was taken",
                   "type": "string"
                 },
                 "url": {

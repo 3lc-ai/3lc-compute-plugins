@@ -4,13 +4,14 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import sys
 import threading
 import tomllib
 import types
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -34,24 +35,42 @@ TABLES = "s3://b/projects/p/datasets/d/tables/"
 PHOTOS, SCANS, SCORES, GONE = (TABLES + name for name in ("photos", "scans", "scores", "gone"))
 # Each path's color; any other path can't be read.
 COLORS = {"red.png": (200, 0, 0), "blue.png": (0, 0, 100), "gray.png": (50, 50, 50)}
+EDITED_TABLE = "tlc._core.objects.tables.from_table.edited_table"
 
 
 class _Url(str):
+    #: The URLs a table is at: those of the fake's tables, and those it has written.
+    taken: ClassVar[set[str]] = set()
+
     def create_sibling(self, name: str) -> _Url:
         return _Url(self.rsplit("/", 1)[0] + "/" + name)
 
+    def create_unique(self) -> _Url:
+        """This URL, or when a table is at it, the first numbered as tlc numbers it that is free."""
+        numbered = (_Url(f"{self}_{n:04d}") for n in itertools.count())
+        return self if self not in self.taken else next(url for url in numbered if url not in self.taken)
+
 
 class _Table:
-    """A table whose image columns hold these paths, one per row."""
+    """A table whose image columns hold these paths, one per row, beside its ``others`` columns."""
 
-    def __init__(self, url: str, **paths: list[str]) -> None:
+    def __init__(self, url: str, others: tuple[str, ...] = (), **paths: list[str]) -> None:
         self.url = _Url(url)
         self.paths = paths
         self.image_columns = list(paths)
+        self.columns = [*paths, *others]
         self.rows = len(next(iter(paths.values()))) if paths else 3
 
     def __len__(self) -> int:
         return self.rows
+
+
+class _Uncountable(_Table):
+    """A table that opens but whose rows can't be counted, as a derived table whose input is gone."""
+
+    def __len__(self) -> int:
+        msg = "the input table is gone"
+        raise OSError(msg)
 
 
 def _photos() -> _Table:
@@ -62,19 +81,27 @@ def _scans() -> _Table:
     return _Table(SCANS, front=["gray.png", "lost.png", "red.png"], back=["blue.png", "gray.png", ""])
 
 
-def _fake_tlc(monkeypatch: pytest.MonkeyPatch, *tables: _Table) -> dict[str, dict[str, Any]]:
-    """Replace ``tlc`` with these tables (any other can't be opened); what each written table was given is
-    returned, by its URL."""
+def _fake_tlc(
+    monkeypatch: pytest.MonkeyPatch, *tables: _Table, taken: tuple[str, ...] = ()
+) -> dict[str, dict[str, Any]]:
+    """Replace ``tlc`` with these tables (any other can't be opened), and other tables at the URLs ``taken``; what
+    each table written was given is returned, by its URL."""
     written: dict[str, dict[str, Any]] = {}
     by_url = {str(table.url): table for table in tables}
+    monkeypatch.setattr(_Url, "taken", {*by_url, *taken})
 
     class EditedTable:
         def __init__(self, **kwargs: Any) -> None:
             self.url = kwargs["url"]
-            written[str(self.url)] = kwargs
+            self.kwargs = kwargs
 
         def ensure_fully_defined(self) -> None:
             pass
+
+        def write_to_url(self) -> _Url:
+            written[str(self.url)] = self.kwargs
+            _Url.taken.add(str(self.url))
+            return self.url
 
     def load_image(path: str) -> Any:
         return Image.new("RGB", (4, 4), COLORS[path])
@@ -82,7 +109,7 @@ def _fake_tlc(monkeypatch: pytest.MonkeyPatch, *tables: _Table) -> dict[str, dic
     fake = types.ModuleType("tlc")
     fake.Table = types.SimpleNamespace(from_url=lambda url: by_url[str(url)])  # type: ignore[attr-defined]
     fake.schemas = types.SimpleNamespace(Float32Schema=lambda: "float32")  # type: ignore[attr-defined]
-    edited = types.ModuleType("tlc._core.objects.tables.from_table.edited_table")
+    edited = types.ModuleType(EDITED_TABLE)
     edited.EditedTable = EditedTable  # type: ignore[attr-defined]
     for name in ("tlc._core", "tlc._core.objects", "tlc._core.objects.tables", "tlc._core.objects.tables.from_table"):
         monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
@@ -117,8 +144,8 @@ def test_a_request_measures_the_recommended_metrics_into_tables_named_metrics() 
     assert RECOMMENDED == ["brightness", "sharpness", "noise_estimate", "contrast", "saturation", "entropy"]
 
 
-def test_the_pages_lists_are_taken_as_it_keeps_them() -> None:
-    body = {"table_urls": f" {SCANS}\n{PHOTOS} \n\n", "metric_ids": "mean_red\n\nmean_red\nentropy\n"}
+def test_the_metrics_are_taken_as_the_page_keeps_them() -> None:
+    body = {"table_urls": [SCANS, PHOTOS], "metric_ids": "mean_red\n\nmean_red\nentropy\n"}
     request = validate_request(ImageMetricsRequest, {**body, "output_name_suffix": " quality "})
     assert request == _request(SCANS, PHOTOS, metric_ids=["mean_red", "entropy"], output_name_suffix="quality")
 
@@ -127,9 +154,12 @@ def test_the_pages_lists_are_taken_as_it_keeps_them() -> None:
     ("fields", "sentence"),
     [
         ({"table_urls": []}, "table_urls: Add a table whose images to measure"),
-        ({"table_urls": ""}, "table_urls: Add a table whose images to measure"),
         ({"table_urls": [PHOTOS, " "]}, "table_urls: Every table needs a URL: remove the empty one"),
         ({"table_urls": [PHOTOS, PHOTOS]}, "table_urls: List each table once: remove the repeat"),
+        (
+            {"table_urls": ["~/d/photos", str(Path.home() / "d" / "photos")]},
+            "table_urls: List each table once: remove the repeat",
+        ),
         ({"metric_ids": ""}, "metric_ids: Select at least one metric"),
         (
             {"metric_ids": ["glow", "entropy", "fog"]},
@@ -206,6 +236,42 @@ def test_a_table_without_image_columns_is_refused(monkeypatch: pytest.MonkeyPatc
         }
     ]
     assert refusal.facts == {"rows per table": [2, 3], "image columns per table": [["image"], []]}
+
+
+def test_a_table_whose_rows_cant_be_counted_cant_be_opened(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _photos(), _Uncountable(SCANS, image=["red.png"]))
+    refusal = _refusal(_request(PHOTOS, SCANS))
+    assert refusal.problems[0]["message"] == "Table 2 (scans) can't be opened: remove it, or choose a table that exists"
+    assert refusal.facts == {"rows per table": [2, None], "image columns per table": [["image"], None]}
+
+
+def test_a_column_a_measurement_would_replace_is_refused_on_the_metrics(monkeypatch: pytest.MonkeyPatch) -> None:
+    photos = _Table(PHOTOS, others=("contrast", "label"), image=["red.png", "blue.png"])
+    scans = _Table(SCANS, others=("front_entropy", "back_contrast"), front=["red.png"], back=["blue.png"])
+    _fake_tlc(monkeypatch, photos, scans)
+    assert _refusal(_request(PHOTOS)).problems == [
+        {
+            "field": "metric_ids",
+            "message": "Table 1 (photos) already has a column contrast: deselect contrast, or remove the table",
+        }
+    ]
+    refusal = _refusal(_request(PHOTOS, SCANS, metric_ids=["entropy", "contrast", "mean_red"]))
+    assert refusal.problems[0]["message"] == (
+        "Table 1 (photos) already has a column contrast: deselect contrast, or remove the table"
+    )
+    refusal = _refusal(_request(SCANS, metric_ids=["contrast", "mean_red", "entropy"]))
+    assert refusal.problems[0]["message"] == (
+        "Table 1 (scans) already has columns front_entropy, back_contrast: deselect contrast and entropy, or remove "
+        "the table"
+    )
+    assert refusal.facts == {"rows per table": [1], "image columns per table": [["front", "back"]]}
+    assert measure.plan_metrics(_request(PHOTOS, SCANS, metric_ids=["mean_red"])).facts()["images"] == 4
+
+
+def test_the_check_names_a_new_table_as_tlc_will_number_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _photos(), _scans(), taken=(TABLES + "photos-metrics", TABLES + "photos-metrics_0000"))
+    plan = measure.plan_metrics(_request(PHOTOS, SCANS))
+    assert plan.facts()["new tables"] == ["photos-metrics_0001", "scans-metrics"]
 
 
 def _scans_columns_cant_be_read(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -332,6 +398,19 @@ def test_each_table_is_reported_as_it_is_written(monkeypatch: pytest.MonkeyPatch
     assert reported == [["photos-metrics"], ["photos-metrics", "scans-metrics"]]
 
 
+def test_a_rerun_numbers_its_table_and_leaves_the_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    written = _fake_tlc(monkeypatch, _photos())
+    _run({"table_urls": [PHOTOS]})
+    events = _run({"table_urls": [PHOTOS]})
+    assert list(written) == [TABLES + "photos-metrics", TABLES + "photos-metrics_0000"]
+    outputs = _outputs(events)
+    assert [(t["name"], t["url"]) for t in outputs["tables"]] == [
+        ("photos-metrics_0000", TABLES + "photos-metrics_0000")
+    ]
+    assert outputs["summary"]["message"] == "Measured 2 images with 6 metrics: photos-metrics_0000."
+    assert [e["run_url"] for e in events if e["event"] == "result"] == [TABLES + "photos-metrics_0000"]
+
+
 def test_a_run_from_a_preset_stamps_its_last_use(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from tlc_plugin_image_metrics.config_store import ImageMetricsConfig, config_store
 
@@ -357,41 +436,74 @@ def test_a_request_the_check_refuses_fails_the_job_with_its_sentence(monkeypatch
 def test_a_column_none_of_whose_images_can_be_read_fails_the_job(monkeypatch: pytest.MonkeyPatch) -> None:
     written = _fake_tlc(monkeypatch, _Table(PHOTOS, image=["lost.png", "gone.png"]))
     assert _run({"table_urls": [PHOTOS]})[-1]["message"] == (
-        "No image in image of photos could be read: check the table's aliases and the storage's credentials"
+        "No image in column 'image' of photos could be read: check the table's aliases and the storage's credentials"
     )
     assert written == {}
 
 
+def _write_fails(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Make the write of the table ``name`` fail, as tlc's does where the location refuses it."""
+    edited = sys.modules[EDITED_TABLE].EditedTable
+    write = edited.write_to_url
+
+    def fail(self: Any) -> _Url:
+        if str(self.url).endswith("/" + name):
+            msg = "PermissionError 403 s3://b/secret"
+            raise OSError(msg)
+        return write(self)
+
+    monkeypatch.setattr(edited, "write_to_url", fail)
+
+
 def test_a_write_that_fails_says_what_to_do_and_none_of_the_errors_text(monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake_tlc(monkeypatch, _photos())
-    edited = sys.modules["tlc._core.objects.tables.from_table.edited_table"].EditedTable
-
-    def fail(self: Any) -> None:
-        msg = "PermissionError 403 s3://b/secret"
-        raise OSError(msg)
-
-    monkeypatch.setattr(edited, "ensure_fully_defined", fail)
-    assert _run({"table_urls": [PHOTOS]})[-1] == {
+    written = _fake_tlc(monkeypatch, _photos())
+    _write_fails(monkeypatch, "photos-metrics")
+    events = _run({"table_urls": [PHOTOS]})
+    assert events[-1] == {
         "event": "error",
         "message": "photos-metrics could not be written: try again, and see the Compute Service's log if it fails "
         "again",
         "job_id": "job-1",
     }
+    assert written == {}
+    assert not any(e["event"] == "result" or e.get("name") in {"tables", "summary"} for e in events)
+
+
+def test_a_job_that_fails_says_which_tables_it_made_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    written = _fake_tlc(monkeypatch, _photos(), _scans())
+    _write_fails(monkeypatch, "scans-metrics")
+    events = _run({"table_urls": [PHOTOS, SCANS]})
+    assert list(written) == [TABLES + "photos-metrics"]
+    assert [e["run_url"] for e in events if e["event"] == "result"] == [TABLES + "photos-metrics"]
+    assert _outputs(events)["summary"] == {
+        "message": "Measured 1 of 2 tables: photos-metrics. scans-metrics failed.",
+        "details": {"images": 2, "metrics": 6},
+    }
+    assert events[-1]["message"].startswith("scans-metrics could not be written: ")
 
 
 def _stopped(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, at: str) -> tuple[dict[str, Any], list[Any]]:
-    """Run a job over photos and scans whose Stop comes when an image at path ``at`` is read; what was written, and
-    the job's events."""
+    """Run a job over photos and scans whose Stop comes when the image at path ``at`` is read, or the table at URL
+    ``at`` is written; what was written, and the job's events."""
     written = _fake_tlc(monkeypatch, _photos(), _scans())
     cancel = threading.Event()
     load_image = sdk_images.load_image
+    edited = sys.modules[EDITED_TABLE].EditedTable
+    write = edited.write_to_url
 
     def stopped(path: str) -> Any:
         if path == at:
             cancel.set()
         return load_image(path)
 
+    def stopped_after(self: Any) -> _Url:
+        url = write(self)
+        if url == at:
+            cancel.set()
+        return url
+
     monkeypatch.setattr(sdk_images, "load_image", stopped)
+    monkeypatch.setattr(edited, "write_to_url", stopped_after)
     monkeypatch.setattr(measure, "MAX_WORKERS", 1)
     events: list[dict[str, Any]] = []
     ctx = JobContext("job-1", {}, tmp_path, sink=events.append, cancel_event=cancel)
@@ -406,7 +518,23 @@ def test_a_stop_while_a_table_is_measured_writes_the_tables_before_it(
     written, events = _stopped(monkeypatch, tmp_path, "gray.png")
     assert list(written) == [TABLES + "photos-metrics"], "scans is not written"
     assert [[t["name"] for t in e["value"]] for e in events if e.get("name") == "tables"] == [["photos-metrics"]]
-    assert not any(e.get("name") == "summary" for e in events)
+    assert [e["value"] for e in events if e.get("name") == "summary"] == [
+        {
+            "message": "Measured 1 of 2 tables: photos-metrics. The job was stopped.",
+            "details": {"images": 2, "metrics": 6},
+        }
+    ]
+
+
+def test_a_stop_while_the_last_table_is_written_says_it_came_too_late(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    written, events = _stopped(monkeypatch, tmp_path, TABLES + "scans-metrics")
+    assert list(written) == [TABLES + "photos-metrics", TABLES + "scans-metrics"]
+    summary = next(e["value"] for e in events if e.get("name") == "summary")
+    assert summary["message"] == (
+        "The job finished before it could be stopped. Measured 8 images with 6 metrics: photos-metrics, scans-metrics."
+    )
 
 
 def test_a_stop_while_the_first_table_is_measured_writes_nothing(

@@ -108,8 +108,8 @@
   </div>
   <div class="card-body" style="padding:8px 16px">
     <!-- A row per table, with its image columns; the table field under the rows adds one. -->
-    <tlc-table-list id="image-metrics-tables" name="table_urls" placeholder="Paste a table URL or click Browse…"
-      empty-text="Choose your first table below."></tlc-table-list>
+    <tlc-table-list id="image-metrics-tables" name="table_urls"
+      empty-text="No tables yet. Add them below, or select them on a project page and choose Image Metrics from Actions."></tlc-table-list>
     <div class="form-help" style="margin-top:6px">Add more tables to measure them together.</div>
   </div>
 </div>
@@ -128,7 +128,7 @@
       <button type="button" class="btn btn-xs btn-secondary" id="image-metrics-select-none">Clear</button>
       <button type="button" class="btn btn-xs btn-secondary" id="image-metrics-select-recommended">Recommended</button>
     </div>
-    <div class="form-help" style="margin-bottom:8px">Click <strong>Recommended</strong> for a quick start, or select individual metrics. Results are stored as new columns on an EditedTable.</div>
+    <div class="form-help" style="margin-bottom:8px">The recommended metrics are selected to start with. Click a metric to select or deselect it.</div>
     <!-- The chosen metrics, one id per line; the cards under it are how a person sees and edits them. -->
     <textarea id="image-metrics-metric-ids" name="metric_ids" hidden></textarea>
     <div id="image-metrics-metrics-container"></div>
@@ -147,8 +147,8 @@
       <div>
         <label class="form-label" for="image-metrics-output-name-suffix">Output Table Name Suffix</label>
         <input type="text" id="image-metrics-output-name-suffix" name="output_name_suffix" class="form-control"
-               placeholder="Appended to each table's name" style="font-size:11px">
-        <div class="form-help">The suffix is appended to each input table name to create the output table (e.g. "train" becomes "train-metrics").</div>
+               style="font-size:11px">
+        <div class="form-help">Each new table is named after its table, a hyphen and this suffix, and numbered when that name is taken.</div>
         <div class="form-help image-metrics-facts" id="image-metrics-facts"></div>
       </div>
     </div>
@@ -165,6 +165,8 @@
 
 <!-- Image Metrics' jobs: the ones under way and the last that ended, each with its progress, what it did, Open and Stop. -->
 <tlc-job-list heading="Image metrics jobs"></tlc-job-list>
+
+<details class="plugin-help"><summary>How to use the measurements</summary><p>Each new table keeps its source's columns and adds one per measurement. Cross-plot them in the Dashboard to find dark, blurry or noisy images. After a training run, plot them against per-sample loss, false positives or embeddings to see which images a model struggles with.</p></details>
 
 </div><!-- /plugin-page -->
 
@@ -285,6 +287,19 @@
     }
   }
 
+  // Until the check accepts the form again (while it is asked, or while it refuses and nothing is drawn), the facts
+  // line keeps the room it took, so the page holds still. With no table nothing is asked, and the room goes.
+  function keepRoom(line, verdict) {
+    line.style.minHeight = (verdict && verdict.ok) || !tables.value.length ? '' : line.offsetHeight + 'px';
+  }
+
+  // The new tables: one or two by name, more by their first and last, so that the line stays one line.
+  function makes(names, images) {
+    var which = names.length > 2
+      ? plural(names.length, 'table') + ', ' + names[0] + ' to ' + names[names.length - 1] : names.join(' and ');
+    return 'Makes ' + which + ': ' + plural(images, 'image') + ' to measure.';
+  }
+
   // What the check found: each table's image columns in its row, also when it refuses the tables, and the tables
   // the job would make.
   function drawFacts(verdict) {
@@ -295,9 +310,9 @@
       tables.value.forEach(function(url, i) { found[url] = { rows: facts['rows per table'][i], columns: columns[i] }; });
     }
     tables.rowDetail = drawRow;  // the list fills every row again
-    var made = verdict && verdict.ok ? facts['new tables'] : null;
-    document.getElementById('image-metrics-facts').textContent = made
-      ? 'Makes ' + made.join(', ') + ': ' + plural(facts.images, 'image') + ' to measure.' : '';
+    var line = document.getElementById('image-metrics-facts');
+    keepRoom(line, verdict);
+    line.textContent = verdict && verdict.ok ? makes(facts['new tables'], facts.images) : '';
   }
 
   /* ── Presets: the SDK's preset bar (SDK guide → Presets) over the form's named fields. A run never saves one. ── */
