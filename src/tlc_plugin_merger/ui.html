@@ -4,32 +4,8 @@
 <style>
 /* Unique to merger — not in main.css. Classes start with the plugin id: the fragment shares the Hub page. */
 
-/* The list of tables: one row each, in the order their rows are stacked. */
-.merger-table-row {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 10px; border-bottom: 1px solid var(--border-light);
-  font-size: 11px;
-}
-.merger-table-row:last-child { border-bottom: none; }
-.merger-pos { min-width: 1.5em; text-align: right; font-weight: 600; color: var(--text-muted); }
-.merger-name {
-  max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-weight: 600; color: var(--text);
-}
-.merger-url {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 10px; color: var(--text-muted);
-}
-.merger-rows { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
-.merger-rows.merger-rows-unread { color: var(--error); }
-.merger-row-btn {
-  background: none; border: none; color: var(--text-muted);
-  cursor: pointer; font-size: 13px; padding: 0 3px; line-height: 1; opacity: .6;
-}
-.merger-row-btn:hover:not(:disabled) { opacity: 1; color: var(--text); }
-.merger-row-btn.merger-remove:hover:not(:disabled) { color: var(--error); }
-.merger-row-btn:disabled { opacity: .2; cursor: default; }
-.merger-no-tables { padding: 12px 0; text-align: center; font-size: 11px; color: var(--text-muted); }
+/* A table the check could not open says so in its row of the list. */
+.merger-unread { font-size: 10px; color: var(--error); white-space: nowrap; }
 
 /* Under the list: that the columns match, or which differ. */
 .merger-compat { font-size: 11px; padding: 6px 10px; border-radius: 6px; margin-top: 6px; }
@@ -62,21 +38,11 @@
 
       <div class="plugin-form-columns">
       <div>
-      <!-- The tables, in the order their rows are stacked. The field holds them, one URL per line; the list under
-           it is how a person sees and edits them. -->
+      <!-- The tables, in the order their rows are stacked; the table field under the rows adds one. -->
       <div class="form-group">
-        <label class="form-label required" id="merger-tables-label" for="merger-table-urls">Tables</label>
-        <textarea id="merger-table-urls" name="table_urls" data-needs="Add two or more tables" hidden></textarea>
-        <div id="merger-table-list" role="list" aria-labelledby="merger-tables-label"></div>
-        <div id="merger-no-tables" class="merger-no-tables">
-          No tables yet. Add two or more below, or select them on a project page and choose Merge from Actions.
-        </div>
-      </div>
-
-      <!-- A table picked or pasted here goes into the list above, and the field empties for the next. -->
-      <div class="form-group">
-        <label class="form-label" for="merger-add-table">Add a table</label>
-        <tlc-table-field id="merger-add-table" autocomplete="off" placeholder="Paste a table URL or click Browse…"></tlc-table-field>
+        <label class="form-label required" for="merger-tables">Tables</label>
+        <tlc-table-list id="merger-tables" name="table_urls" ordered placeholder="Paste a table URL or click Browse…"
+          empty-text="No tables yet. Add two or more below, or select them on a project page and choose Merge from Actions."></tlc-table-list>
       </div>
 
       <!-- What the check found of the tables' columns: that they match, or a grid of those that differ. -->
@@ -112,7 +78,7 @@
   <!-- Merge's jobs: the ones under way and the last that ended, each with its progress, what it did, Open and Stop. -->
   <tlc-job-list heading="Merge table jobs"></tlc-job-list>
 
-  <details class="plugin-help"><summary>How tables are merged</summary><p>Rows are added in the order listed. Use the arrows to change the order. Tables must have the same, and compatible, columns; row counts may differ. The new table retains its source history.</p></details>
+  <details class="plugin-help"><summary>How tables are merged</summary><p>Rows are added in the order listed. Drag a table by its handle to change the order. Tables must have the same, and compatible, columns; row counts may differ. The new table retains its source history.</p></details>
 </div>
 
 <script>
@@ -120,22 +86,11 @@
   'use strict';
 
   var API = window.PLUGIN_API;
-  var field = document.getElementById('merger-table-urls');  // the tables, one URL per line
-  var addField = document.getElementById('merger-add-table');
-  var list = document.getElementById('merger-table-list');
+  var list = document.getElementById('merger-tables');
   var datasetField = document.getElementById('merger-dataset-name');
   var nameField = document.getElementById('merger-table-name');
   // What the empty output fields say while no check holds.
   var NO_DATASET = datasetField.placeholder, NO_NAME = nameField.placeholder;
-
-  // ── The list: drawn from the field, and every edit goes through the field ──
-  function tables() { return field.value.split('\n').filter(Boolean); }
-
-  function setTables(urls) {
-    field.value = urls.join('\n');
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    field.dispatchEvent(new Event('change', { bubbles: true }));
-  }
 
   function el(tag, cls, text) {
     var made = document.createElement(tag);
@@ -144,89 +99,21 @@
     return made;
   }
 
-  function rowButton(text, label, cls, disabled, url, onClick) {
-    var button = el('button', 'merger-row-btn ' + cls, text);
-    button.type = 'button';
-    button.title = label;
-    button.setAttribute('aria-label', label);
-    button.disabled = disabled;
-    button.dataset.url = url;
-    button.addEventListener('click', onClick);
-    return button;
-  }
-
-  // The list with item i moved by delta (-1 up, +1 down).
-  function move(i, delta) {
-    var urls = tables();
-    urls.splice(i + delta, 0, urls.splice(i, 1)[0]);
-    setTables(urls);
-  }
-
-  function remove(i) {
-    var urls = tables();
-    urls.splice(i, 1);
-    setTables(urls);
-  }
-
-  // The rows: position, name, URL, row count (once the check has read the tables), then ↑ ↓ ×.
-  function drawList() {
-    var urls = tables();
-    // A redraw keeps the focus on the same table's button, so ↑ and ↓ can be pressed again.
-    var active = document.activeElement;
-    var keep = active && list.contains(active) ? { url: active.dataset.url, cls: active.className } : null;
-
-    list.textContent = '';
-    document.getElementById('merger-no-tables').style.display = urls.length ? 'none' : '';
-    // Browse Tables, opened from the add field, marks what is already in the list as its selection.
-    addField.tagged = urls.map(function(url) { return { url: url, label: 'Added' }; });
-
-    urls.forEach(function(url, i) {
-      var row = el('div', 'merger-table-row', '');
-      row.setAttribute('role', 'listitem');
-      row.appendChild(el('span', 'merger-pos', String(i + 1)));
-      var name = API.format.tableName(url);
-      row.appendChild(el('span', 'merger-name', name)).title = name;
-      row.appendChild(el('span', 'merger-url', url)).title = url;
-      row.appendChild(el('span', 'merger-rows', ''));
-      row.appendChild(rowButton('↑', 'Move up', 'merger-up', i === 0, url, function() { move(i, -1); }));
-      row.appendChild(rowButton('↓', 'Move down', 'merger-down', i === urls.length - 1, url,
-        function() { move(i, 1); }));
-      row.appendChild(rowButton('×', 'Remove', 'merger-remove', false, url, function() { remove(i); }));
-      list.appendChild(row);
-    });
-
-    if (keep) {
-      var buttons = Array.prototype.filter.call(list.querySelectorAll('button'), function(b) {
-        return b.dataset.url === keep.url && !b.disabled;
-      });
-      // The same button, else (↑ on the new first row, ↓ on the new last) the row's other arrow.
-      var again = buttons.filter(function(b) { return b.className === keep.cls; })[0] || buttons[0];
-      if (again) again.focus();
-    }
-  }
-
-  // The add field: on `change` (a pick, or Enter/leaving the field after typing), not on every keystroke.
-  // A listed table is not added again.
-  addField.addEventListener('change', function() {
-    var url = addField.value.trim(), urls = tables();
-    if (!url) return;
-    addField.value = '';
-    if (urls.indexOf(url) < 0) setTables(urls.concat(url));
-  });
-  field.addEventListener('input', drawList);
-
   // ── What a merge would make: Merge's own check of the fields, as the job will run it ──
   function plural(n, word) { return n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's'); }
 
   var checkBox = document.getElementById('merger-check');
-  // The list the row counts and the box under it were drawn for. Every edit drops the check's verdict until it
-  // answers again; an edit of the output fields leaves the list as it was, and so what was drawn of its tables.
+  // The list what was drawn of its tables (the rows' details, the box under it) was drawn for. Every edit drops the
+  // check's verdict until it answers again; an edit of the output fields leaves the list as it was, and so the drawing.
   var drawnFor = null;
+  // The tables the check could not open, and each row's detail cell, by URL; a cell is drawn when the check answers.
+  var unread = {}, cells = {};
 
   function drawFacts(verdict) {
     var facts = (verdict && verdict.facts) || {};
-    if (verdict || field.value !== drawnFor) {
-      drawnFor = verdict ? field.value : null;
+    var listed = list.value.join('\n');
+    if (verdict || listed !== drawnFor) {
+      drawnFor = verdict ? listed : null;
       drawRows(facts['rows per table']);
       drawCheck(verdict, facts);
     }
@@ -238,13 +125,16 @@
         ' (numbered if that name is taken): ' + plural(made.rows, 'row') + '.';
   }
 
-  // Each table's rows beside it; a table the check could not open says so there.
+  // A table the check could not open (its rows are null) says so in its row; the list counts the others' rows.
   function drawRows(rows) {
-    Array.prototype.forEach.call(list.querySelectorAll('.merger-rows'), function(span, i) {
-      var n = rows ? rows[i] : undefined;
-      span.textContent = typeof n === 'number' ? plural(n, 'row') : n === null ? 'can\'t be opened' : '';
-      span.classList.toggle('merger-rows-unread', n === null);
-    });
+    unread = {};
+    list.value.forEach(function(url, i) { if (rows && rows[i] === null) unread[url] = true; });
+    Object.keys(cells).forEach(drawDetail);
+  }
+
+  function drawDetail(url) {
+    cells[url].textContent = '';
+    if (unread[url]) cells[url].appendChild(el('span', 'merger-unread', 'can\'t be opened'));
   }
 
   // Under the list: that the columns match, or a grid of the columns that are not in every table. Any other
@@ -254,7 +144,7 @@
     var lacking = facts['columns not in every table'];
     if (verdict && verdict.ok) {
       box('merger-compat-ok', '✓ Schemas match — ' + plural(facts.columns, 'column') + ' in all ' +
-        tables().length + ' tables');
+        list.value.length + ' tables');
     } else if (verdict && lacking && lacking.length) {
       box('merger-compat-err', '✗ Schemas don\'t match — a vertical join needs the same columns in every table. ' +
         'These differ:').appendChild(grid(lacking));
@@ -277,7 +167,7 @@
     head.appendChild(el('td', '', ''));
     lacking.forEach(function(c) { head.appendChild(el('th', 'merger-grid-col', c.column)).scope = 'col'; });
     var body = table.appendChild(el('tbody', '', ''));
-    tables().forEach(function(url, i) {
+    list.value.forEach(function(url, i) {
       var label = (i + 1) + ' ' + API.format.tableName(url);
       var row = body.appendChild(el('tr', '', ''));
       row.appendChild(el('th', 'merger-grid-table', label)).scope = 'row';
@@ -291,10 +181,7 @@
     return wrap;
   }
 
-  // ── Init: a page opened for tables starts with them in the list ──
-  var launched = API.context.resourceType === 'table' ? API.context.resourceUrls || [] : [];
-  field.value = launched.join('\n');
-  drawList();
+  list.rowDetail = function(url, cell) { cells[url] = cell; };
   API.state.check(drawFacts);
 })();
 </script>

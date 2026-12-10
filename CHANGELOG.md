@@ -159,11 +159,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Merge: two or more tables
 
-- **Merge takes two or more tables, as a list.** The Table A and Table B fields are now a list with an
-  add field under it, as in Image Metrics; Browse Tables marks the listed tables "Added", and a table
-  already listed is not added again. Each row shows the table's name, URL and, once two or more tables are
-  listed, its row count, or that it can't be opened; ↑ and ↓ change the order the rows are stacked in, and ×
-  removes it.
+- **Merge takes two or more tables, as a list.** The Table A and Table B fields are now the Hub's table
+  list, as in Image Metrics: a row per table with its name, URL and row count, or that the table can't be
+  opened; ↑ and ↓ change the order the rows are stacked in, × removes it, and the table field under the rows
+  adds one. Browse Tables marks the listed tables "Added", and a table already listed is not added again.
   When the columns differ, a small table under the list shows the columns that are not in every table,
   and which tables have each of them. The
   output's project comes from the first table, and so does its dataset unless Output Dataset names another.
@@ -294,14 +293,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`mcp-tools.json`, written from the model) takes the same arguments. The job reports its table as the
   `merged` output (name, URL, rows).
 - **Merge checks the tables as the job will.** As the list changes, the page asks Merge what the merge
-  would make (`PLUGIN_API.state.check`): each table's rows beside it, and a line with the new table's
-  project, dataset and name (numbered if the dataset already has a table of that name) and its rows. What
+  would make (`PLUGIN_API.state.check`): a line with the new table's project, dataset and name (numbered if the dataset already has a table of that name) and its rows. What
   can't be merged is said by Merge Tables, in the
   words the job and the tool use: a table that can't be opened is named by its position, differing columns
   are named with the tables that lack them, columns of one name that hold different kinds of values are
   refused, and a first table in no dataset is refused. The job checks the
-  same before it writes anything. The `/columns` route is gone: the table of differing columns and each
-  table's row count come from the check.
+  same before it writes anything. The `/columns` route is gone: the table of differing columns, and which
+  tables can't be opened, come from the check.
 - **Merge lists its jobs under the form.** The merges under way and the last that ended, whoever started
   them, each with its progress, what it made ("Merged 3 tables into 'a_b_c_merged': 16 rows."), Open and
   Stop, titled by the new table and the number of tables (`a_b_merged · 2 tables`). Merge Tables starts a
