@@ -84,13 +84,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   columns are compared or the merge runs).
 - **Split Table is disabled until a table is chosen**, and while a split runs, saying why on the line
   under it and in its tooltip, instead of answering a click with "Select a table to split."
-- **Compute Metrics says what it waits for.** It stays disabled until a table is added, the metric list
-  has loaded and a metric is selected, and while metrics are computed; the line under it and its
-  tooltip name the first ("Select at least one metric, or click Recommended, to enable Compute
-  Metrics."), also after a preset fills the form. The alerts a click raised are gone.
-- **Image Metrics' Select All, Clear and Recommended** are disabled while the metric list loads and
-  while they would change nothing ("Nothing to clear: no metric is selected."), saying so in their
-  tooltips.
+- **Compute Metrics says what it waits for.** It stays disabled until a table is added and a metric is
+  selected, and while a listed table can't be measured; the line under it and its tooltip name the first
+  ("Add a table to enable Compute Metrics.", "Metrics: Select at least one metric"), also after a preset
+  fills the form. The alerts a click raised are gone.
+- **Image Metrics' Select All, Clear and Recommended** are disabled while they would change nothing
+  ("Nothing to clear: no metric is selected."), saying so in their tooltips.
 - **Import says what it waits for.** Import names the first source its format needs that is empty ("Fill in
   Dataset YAML to enable Import."), a missing project name, listed splits all unticked, a cloud project
   whose alias would point at a local disk, and what Import's check refuses about the source ("Annotations
@@ -109,10 +108,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the form came from gains "· modified" once the form differs; picking it again reverts. A preset is
   a template of the whole form, **tables included**: picking one fills the form, only Save writes one.
   The "Config Name" field and "+ New", "Save New" and "Delete" are gone with the bar. Saved configs
-  appear as presets as they are (with no tables); the config the old bar remembered opens once more,
-  then the page opens as it was last left in this browser.
-- **Opened from a table**, that table is the list (the preset's tables are set aside) and stays
-  while the page is open, also when another preset is picked.
+  appear as presets as they are (with no tables), and the page opens as it was last left in this browser.
+- **Opened for tables**, the page lists them, with the default settings; picking a preset then fills the
+  form with the preset's, its tables included. A run from a preset the form is unchanged from records its
+  last use.
 - A saved config now holds `table_urls`. Requires SDK 0.5.5.
 
 #### Data movement
@@ -149,8 +148,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The manifests declare the data each run reads and writes.** `[runtime] data_inputs` /
   `data_outputs` name the run-body keys that hold data: the importer's source fields
   (`dataset_yaml`, `annotations_file`, `image_folder`, `folder_path`, `csv_path`, and `table_url`
-  for a CSV extend), the exporter's `table_url` and `output_path`, the merger's `table_urls`, and
-  the splitter's and Image Metrics' `table_url`. A Hub that plans data movement asks where that
+  for a CSV extend), the exporter's `table_url` and `output_path`, the merger's and Image Metrics'
+  `table_urls`, and the splitter's `table_url`. A Hub that plans data movement asks where that
   data is for the chosen machine before the run starts; older hosts ignore the keys. Table
   Statistics has no run body and declares none.
 
@@ -158,10 +157,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Merge takes two or more tables, as a list.** The Table A and Table B fields are now a list with an
   add field under it, as in Image Metrics; Browse Tables marks the listed tables "Added", and a table
-  already listed is not added again. Each row shows the table's name, URL and row count; ↑ and ↓ change
-  the order the rows are stacked in, and × removes it.
-  When the columns differ, Merge Tables names the columns that are not in every table and the tables that
-  lack each ("label (not in table 3)"; the first five, then a count). The
+  already listed is not added again. Each row shows the table's name, URL and, once two or more tables are
+  listed, its row count, or that it can't be opened; ↑ and ↓ change the order the rows are stacked in, and ×
+  removes it.
+  When the columns differ, a small table under the list shows the columns that are not in every table,
+  and which tables have each of them. The
   output's project comes from the first table, and so does its dataset unless Output Dataset names another.
   The automatic name joins the names of up to
   three tables (`a_b_c_merged`), else is the first's name and how many more (`a_and_4_more_merged`), and
@@ -245,6 +245,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Split Table waits while the chosen table no longer exists.** A table deleted while Split was hidden, or
   before its form came back, is named gone under the field, and Split Table says to choose a table that
   exists.
+- **Image Metrics stays as it was while you are elsewhere in the Hub.** Image Metrics asks to be kept
+  (`[ui] capabilities = ["keep"]`): the listed tables, the chosen metrics and the suffix are there when you
+  come back, also after a reload, and also when the page was opened for tables; Reset in its heading starts it
+  over, on the default settings.
+- **Image Metrics' page, its job and its MCP tool take one request.** The fields are those of
+  `ImageMetricsRequest`: `table_urls`, `metric_ids` (the page keeps them as text, one per line; the
+  recommended metrics are the default), `output_name_suffix` and `config_id` (the preset the form came from,
+  whose last use the run records). `image_columns` is gone from the run body: the job measures every image
+  column of each table. A key the request doesn't have is refused, and so is a metric there is none of. The
+  `image_metrics` MCP tool (`mcp-tools.json`, written from the model) takes the same arguments.
+- **One Image Metrics job measures every listed table**, one after another, where each table was a job of
+  its own. Each new table is reported as the `tables` output (name, URL, rows and the columns written) as
+  soon as it is written, and Open opens the first. A stop ends the work before the next table or between two
+  images, and the table being measured is not written.
+- **Image Metrics checks the tables as the job will.** As the form changes, the page asks Image Metrics what
+  the job would measure (`PLUGIN_API.state.check`): each table's image columns in its row, and a line naming
+  the new tables and the images to measure. A table that can't be opened or has no image columns is named by
+  its position, and Compute Metrics says so in the words the job and the tool use; the job checks the same
+  before it writes anything. A table that opens but whose columns could not be read says so in its row
+  ("columns not read"), and Compute Metrics says to try again; the job used to look for them itself.
+  The `/metrics` and `/detect-columns` routes are gone: the metrics are in the page as it is
+  served, and each table's image columns come from the check.
+- **Image Metrics lists its jobs under the form.** The jobs under way and the last that ended, whoever
+  started them, each with its progress (`photos: 120 of 400 images`, then `photos: writing photos-metrics`),
+  what it made, Open and Stop, titled by
+  the first table, how many more and the number of metrics (`d/photos and 2 more · 6 metrics`). Compute
+  Metrics starts a job and is ready for the next. The progress card, the log, the result card, Cancel and
+  View in Project are gone. The job's summary says how many images it measured with how many metrics, and
+  which images of each table could not be read: how many, the rows, and why where the error says it (file
+  not found, access refused, not an image), as in `3: file not found: rows 1, 4; not an image: row 7`. A failure
+  of the service's own no longer shows the error's text; it says to try again and points to the Compute
+  Service's log, and an image column none of whose images can be read fails the job, saying to check the
+  table's aliases and the storage's credentials. Image Metrics needs plugin SDK 0.8 in its environment
+  (`RunRequest`, `ctx.request` and `ctx.output`, the `image_metrics` extra).
 - **Merge stays as it was while you are elsewhere in the Hub.** Merge asks to be kept (`[ui] capabilities
   = ["keep"]`): the listed tables, their order and the output's names are there when you come back, also
   after a reload, unless the page opens for other tables; Reset in its heading starts it over.
@@ -257,14 +291,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `merged` output (name, URL, rows).
 - **Merge checks the tables as the job will.** As the list changes, the page asks Merge what the merge
   would make (`PLUGIN_API.state.check`): each table's rows beside it, and a line with the new table's
-  project, dataset and name (numbered if the dataset already has a table of that name), its rows and its
-  columns. What can't be merged is said by Merge Tables, in the
+  project, dataset and name (numbered if the dataset already has a table of that name) and its rows. What
+  can't be merged is said by Merge Tables, in the
   words the job and the tool use: a table that can't be opened is named by its position, differing columns
   are named with the tables that lack them, columns of one name that hold different kinds of values are
   refused, and a first table in no dataset is refused. The job checks the
-  same before it writes anything. The `/columns` route is gone. A table's row count now shows once two or
-  more tables with the same columns are listed, not as each is added, and the grid of differing columns is
-  replaced by the sentence.
+  same before it writes anything. The `/columns` route is gone: the table of differing columns and each
+  table's row count come from the check.
 - **Merge lists its jobs under the form.** The merges under way and the last that ended, whoever started
   them, each with its progress, what it made ("Merged 3 tables into 'a_b_c_merged': 16 rows."), Open and
   Stop, titled by the new table and the number of tables (`a_b_merged · 2 tables`). Merge Tables starts a
@@ -277,16 +310,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   double-click in an empty table field, opens Browse Tables, which opens at the table the field holds.
   These three now need Hub 1.2.0 (`min_frontend_version`); an older Hub shows them disabled with an
   update badge. Import renders its `table_picker` fields the same way, though no format has one yet.
-- **Image Metrics adds tables with a table field instead of "+ Add Table".** The field sits under the
-  list of chosen tables: a table picked there, by Browse…, a double-click or a pasted URL and Enter,
-  joins the list and the field empties for the next. Browse Tables marks the tables already in the
-  list as this field's selection ("Added"). A URL can now be pasted; before, the picker was the only way in. Image Metrics now
-  needs Hub 1.2.0.
+- **Image Metrics lists its tables with the Hub's table list instead of "+ Add Table".** Each row shows the
+  table's name, URL, row count and image columns (or that it can't be opened), and ×
+  removes it; the table field under the rows adds one, by Browse…, a double-click or a pasted URL and Enter.
+  Browse Tables marks the tables already listed "Added", and a table already listed is not added again. A table
+  without image columns stays in the list, saying so in its row, and Compute Metrics names it until it is
+  removed; before, it vanished from the list with a message that went after five seconds. A URL can now be
+  pasted; before, the picker was the only way in. Image Metrics now needs Hub 1.3.0 and Compute Service 1.3.0.
 
-- **Run results can be closed, and look the same in every plugin.** Import, Export, Merge, Split and
-  Image Metrics draw their result with the Hub's shared result box (`PLUGIN_API.showResult`), which
-  has a close button (✕). Image Metrics' own banner is gone, and so is the second copy of it that a
-  run could leave behind. On a frontend that predates the shared box, the result shows its message
+- **Run results can be closed, and look the same in every plugin.** Import, Export, Merge and Split
+  draw their result with the Hub's shared result box (`PLUGIN_API.showResult`), which has a close
+  button (✕). On a frontend that predates the shared box, the result shows its message
   and links without the details or the close button.
 - **Importer: no Hugging Face dependencies.** Its extra no longer installs `datasets` and `transformers`,
   which nothing in the importer used. Its descriptions name the formats it imports (CSV, Excel, COCO, YOLO,
@@ -326,15 +360,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reloaded; the page says "Split cancelled."
 - **Split: a Random Seed of 0 is used as 0.** The page and the job both replaced it with 42, so a seed-0
   split was the seed-42 split and its result said seed 42. A blank seed still means 42.
-- **Image Metrics: Compute Metrics stays disabled while metrics are computed.** Changing the metric or
-  table selection during a run re-enabled it. When no job could be started at all, it stayed disabled
-  until a reload; the page now says "Not started" and enables it again.
-- **Image Metrics runs until every table's job has ended.** With several tables, the first job to end
-  made the page look idle while the others ran: Cancel went away, and Compute Metrics could start them
-  again. Cancel now stops every table's job, the bar shows the run's progress ("1 of 3 tables done"),
-  and each table's result is shown, not only the last. Cancel also ends the run with one table, where the
-  page waited until a reload. Another tab's Image Metrics jobs no longer end this page's run, and a page
-  opened while jobs run follows all of them, not only the first.
 - **Import: the CSV wizard no longer starts an import without its names.** A missing project or
   dataset name, or table to extend, reached the job, which refused it. With a COCO annotations file
   named directly, Import stayed disabled after detection filled the images folder, until another field

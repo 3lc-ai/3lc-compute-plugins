@@ -84,10 +84,14 @@ def _request(*urls: str, **fields: Any) -> MergeRequest:
     return MergeRequest.model_validate({"table_urls": list(urls or (A, B)), **fields})
 
 
-def _problem(request: MergeRequest) -> dict[str, str]:
+def _refusal(request: MergeRequest) -> RequestProblems:
     with pytest.raises(RequestProblems) as caught:
         merge.plan_merge(request)
-    (problem,) = caught.value.problems
+    return caught.value
+
+
+def _problem(request: MergeRequest) -> dict[str, str]:
+    (problem,) = _refusal(request).problems
     return problem
 
 
@@ -163,11 +167,42 @@ def test_the_check_says_what_the_merge_makes(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_a_table_that_cant_be_opened_is_named_by_its_position(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(A), _Table(B, 5))
+    refusal = _refusal(_request(A, C, B, D))
+    assert refusal.problems == [
+        {"field": "table_urls", "message": "Table 2 (c) can't be opened: remove it, or choose a table that exists"}
+    ]
+    assert refusal.facts == {"rows per table": [10, None, 5, None]}, "every table is opened before the refusal"
+
+
+class _Unreadable(_Table):
+    """A table that opens but whose columns can't be read."""
+
+    @property
+    def columns(self) -> list[str]:
+        msg = "the schema can't be completed"
+        raise OSError(msg)
+
+    @columns.setter
+    def columns(self, value: list[str]) -> None:
+        pass
+
+
+def test_a_table_whose_columns_cant_be_read_cant_be_opened(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(A), _Unreadable(B))
+    refusal = _refusal(_request())
+    assert refusal.problems[0]["message"].startswith("Table 2 (b) can't be opened")
+    assert refusal.facts == {"rows per table": [10, None]}
+
+
+def test_each_listed_table_is_opened_once(monkeypatch: pytest.MonkeyPatch) -> None:
     _fake_tlc(monkeypatch, _Table(A), _Table(B))
-    assert _problem(_request(A, B, C)) == {
-        "field": "table_urls",
-        "message": "Table 3 (c) can't be opened: remove it, or choose a table that exists",
-    }
+    opened: list[str] = []
+    table = sys.modules["tlc"].Table
+    from_url = table.from_url
+    monkeypatch.setattr(table, "from_url", lambda url: opened.append(str(url)) or from_url(url))
+    assert merge.plan_merge(_request(A, B, A)).rows == [10, 10, 10]
+    assert opened == [A, B]
 
 
 def test_columns_that_are_not_in_every_table_are_named_with_the_tables_that_lack_them(
@@ -175,31 +210,48 @@ def test_columns_that_are_not_in_every_table_are_named_with_the_tables_that_lack
 ) -> None:
     _fake_tlc(
         monkeypatch,
-        _Table(A, columns=("x", "y", "z")),
-        _Table(B, columns=("x", "y", "z")),
-        _Table(C, columns=("x", "w", "y")),
-        _Table(D, columns=("y", "x")),
+        _Table(A, 1, columns=("x", "y", "z")),
+        _Table(B, 2, columns=("x", "y", "z")),
+        _Table(C, 3, columns=("x", "w", "y")),
+        _Table(D, 4, columns=("y", "x")),
     )
-    assert _problem(_request(A, B, C, D)) == {
-        "field": "table_urls",
-        "message": "Choose tables with the same columns. These are not in every table: "
-        "w (not in table 1, 2, 4), z (not in table 3, 4)",
+    refusal = _refusal(_request(A, B, C, D))
+    assert refusal.problems == [
+        {
+            "field": "table_urls",
+            "message": "Choose tables with the same columns. These are not in every table: "
+            "z (not in table 3, 4), w (not in table 1, 2, 4)",
+        }
+    ], "in the order the tables first name them"
+    assert refusal.facts == {
+        "rows per table": [1, 2, 3, 4],
+        "columns not in every table": [
+            {"column": "z", "not in table": [3, 4]},
+            {"column": "w", "not in table": [1, 2, 4]},
+        ],
     }
 
 
-def test_a_refusal_names_a_few_columns_and_counts_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_refusal_names_a_few_columns_and_counts_the_rest_and_its_facts_hold_them_all(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     _fake_tlc(monkeypatch, _Table(A, columns=tuple("abcdefgh")), _Table(B, columns=("a",)))
-    message = _problem(_request())["message"]
-    assert message.endswith("f (not in table 2), and 2 more")
+    refusal = _refusal(_request())
+    assert refusal.problems[0]["message"].endswith("f (not in table 2), and 2 more")
+    assert [c["column"] for c in refusal.facts["columns not in every table"]] == list("bcdefgh")
 
 
 def test_columns_of_one_name_and_another_kind_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake_tlc(monkeypatch, _Table(A), _Table(B), _Table(C, kinds="texts"))
-    assert _problem(_request(A, B, C)) == {
-        "field": "table_urls",
-        "message": "The tables' columns have the same names but hold different kinds of values: "
-        "choose tables with compatible columns",
-    }
+    _fake_tlc(monkeypatch, _Table(A), _Table(B), _Table(C, 3, kinds="texts"))
+    refusal = _refusal(_request(A, B, C))
+    assert refusal.problems == [
+        {
+            "field": "table_urls",
+            "message": "The tables' columns have the same names but hold different kinds of values: "
+            "choose tables with compatible columns",
+        }
+    ]
+    assert refusal.facts == {"rows per table": [10, 10, 3]}
     assert merge.plan_merge(_request(A, B)).rows == [10, 10]
 
 
@@ -213,9 +265,24 @@ def test_a_table_may_be_listed_more_than_once(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_a_first_table_in_no_dataset_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake_tlc(monkeypatch, _Table(A, dataset=""), _Table(B))
-    assert _problem(_request())["message"].startswith("The first table is in no project's dataset")
+    _fake_tlc(monkeypatch, _Table(A, dataset=""), _Table(B, 5))
+    refusal = _refusal(_request())
+    assert refusal.problems[0]["message"].startswith("The first table is in no project's dataset")
+    assert refusal.facts == {"rows per table": [10, 5]}
     assert merge.plan_merge(_request(B, A)).dataset == "d"
+
+
+def test_the_check_answers_a_refusal_with_what_it_found(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(A), _Table(B, 5, columns=("image",)))
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness:
+        differ = harness.post("/check", json_body={"table_urls": [A, B]}).json()
+        unopened = harness.post("/check", json_body={"table_urls": [A, C]}).json()
+    assert differ["ok"] is False
+    assert differ["facts"] == {
+        "rows per table": [10, 5],
+        "columns not in every table": [{"column": "label", "not in table": [2]}],
+    }
+    assert unopened["facts"] == {"rows per table": [10, None]}
 
 
 # ── The job ──────────────────────────────────────────────────────────────────────────────────────────────

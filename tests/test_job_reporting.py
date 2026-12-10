@@ -51,10 +51,3 @@ def test_fragment_accepts_sdk_job_tracker_injection(package: str) -> None:
         return  # inline-display plugins have no standalone page
     injected = inject_scripts(ui_path.read_text(encoding="utf-8"), JOB_TRACKER_JS)
     assert injected.index("window.PluginJobs") < injected.index("PLUGIN_API")
-
-
-@pytest.mark.parametrize(("package", "plugin_id"), [("tlc_plugin_image_metrics", "image-metrics")])
-def test_long_running_fragments_seed_from_host_job_list(package: str, plugin_id: str) -> None:
-    fragment = (SRC / package / "ui.html").read_text(encoding="utf-8")
-    assert f"PluginJobs.list('{plugin_id}')" in fragment
-    assert f"PluginJobs.track('/{plugin_id}'" in fragment

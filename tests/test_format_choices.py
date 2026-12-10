@@ -36,35 +36,3 @@ def test_formats_are_native_buttons_with_a_selection_state(tmp_path: Path, plugi
         "assert.match(grid.children[1].innerHTML,/COCO/);\n"
     )
     subprocess.run(["node", str(script)], check=True, capture_output=True, text=True)
-
-
-def test_metric_buttons_announce_individual_and_bulk_selection(tmp_path: Path) -> None:
-    ui = (Path(__file__).parents[1] / "src/tlc_plugin_image_metrics/ui.html").read_text()
-    functions = []
-    for name in ("_renderMetricGrid", "_toggleMetric", "_refreshCards"):
-        match = re.search(r"  function " + name + r"\([^)]*\) \{.*?\n  \}", ui, re.S)
-        assert match is not None
-        functions.append(match.group())
-    script = tmp_path / "metric-choices.cjs"
-    script.write_text(
-        "const assert = require('node:assert/strict');\n"
-        "const elements=[];\n"
-        "function element(tag) {const e={tag,children:[],dataset:{},attrs:{},"
-        "classList:{add(){},remove(){}},appendChild(c){this.children.push(c)},"
-        "setAttribute(k,v){this.attrs[k]=v}}; elements.push(e);return e;}\n"
-        "const container=element('div');\n"
-        "const document={getElementById(){return container},createElement:element,"
-        "querySelectorAll(){return elements.filter(e=>e.dataset.metricId)}};\n"
-        "const selectedMetrics={sharpness:true}; const _esc=s=>s;\n"
-        "const imPresets={changed(){}}; function _updateState(){}\n"
-        + "\n".join(functions)
-        + "\n_renderMetricGrid([{id:'sharpness',name:'Sharpness',category:'Quality',description:'Focus'}]);\n"
-        "const card=document.querySelectorAll()[0];\n"
-        "assert.equal(card.tag,'button'); assert.equal(card.type,'button');\n"
-        "assert.equal(card.attrs['aria-pressed'],'true');\n"
-        "card.onclick(); assert.equal(card.attrs['aria-pressed'],'false');\n"
-        "assert.equal(selectedMetrics.sharpness,undefined);\n"
-        "selectedMetrics.sharpness=true; _refreshCards();\n"
-        "assert.equal(card.attrs['aria-pressed'],'true');\n"
-    )
-    subprocess.run(["node", str(script)], check=True, capture_output=True, text=True)

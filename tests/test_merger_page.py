@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip("tlc_plugin_sdk.request")
 pytest.importorskip("tlc_plugin_merger")
 
-from test_merger import PLUGIN_DIR, A, B, C, D, _fake_tlc, _Table
+from test_merger import PLUGIN_DIR, A, B, C, D, E, _fake_tlc, _Table
 from tlc_plugin_sdk.harness import PluginHarness, request_page_problems
 from tlc_plugin_sdk.page_harness import open_page
 
@@ -38,6 +38,22 @@ SHOWN = """() => ({
 })"""
 FACTS = "() => document.getElementById('merger-facts').textContent"
 WAITS = "() => document.querySelector('[data-start]').disabled && document.querySelector('[data-start]').title"
+# What the box under the list says of the tables' columns: its line and, when they differ, its grid.
+CHECK = """() => {
+  const box = document.querySelector('#merger-check .merger-compat');
+  const grid = box ? box.querySelector('table') : null;
+  const texts = els => [...els].map(e => e.textContent);
+  return {
+    line: box ? box.firstChild.textContent : '',
+    ok: !!box && box.classList.contains('merger-compat-ok'),
+    columns: grid ? texts(grid.querySelectorAll('thead th')) : [],
+    rows: grid ? [...grid.querySelectorAll('tbody tr')].map(tr => texts(tr.children).join(' ')) : [],
+    lacks: grid ? [...grid.querySelectorAll('td.merger-grid-lacks')].map(td => td.getAttribute('aria-label')) : [],
+  };
+}"""
+GRID = "() => !!document.querySelector('#merger-check table')"
+MATCH = "() => !!document.querySelector('#merger-check .merger-compat-ok')"
+DIFFER = "✗ Schemas don't match — a vertical join needs the same columns in every table. These differ:"
 
 
 def _tables(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -65,18 +81,25 @@ def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(m
         shown = page.frame.evaluate(SHOWN)
         assert shown["rows"] == ["1 a 10 rows", "2 b 1 row"], "a listed table is not added again"
         assert shown["added"] == [A + " Added", B + " Added"]
-        assert shown["facts"] == (
-            "Makes p / d / a_b_merged (numbered if that name is taken): 11 rows, the same 2 columns in all 2 tables."
-        )
+        assert shown["facts"] == "Makes p / d / a_b_merged (numbered if that name is taken): 11 rows."
         assert (shown["dataset"], shown["name"]) == ("d", "a_b_merged")
+        check = page.frame.evaluate(CHECK)
+        assert (check["line"], check["ok"]) == ("✓ Schemas match — 2 columns in all 2 tables", True)
 
         page.set("#merger-add-table", C)
-        page.frame.wait_for_function(WAITS)
+        page.frame.wait_for_function(GRID)
         refused = "Tables: Choose tables with the same columns. These are not in every table: label (not in table 3)"
         assert page.start_button() == (True, refused, refused)
         shown = page.frame.evaluate(SHOWN)
-        assert shown["rows"] == ["1 a", "2 b", "3 c"], "no rows of a merge that can't be made"
+        assert shown["rows"] == ["1 a 10 rows", "2 b 1 row", "3 c 5 rows"], "each table's rows, also when refused"
         assert (shown["facts"], shown["name"]) == ("", "(Named from the tables)")
+        assert page.frame.evaluate(CHECK) == {
+            "line": DIFFER,
+            "ok": False,
+            "columns": ["label"],
+            "rows": ["1 a ✓", "2 b ✓", "3 c –"],
+            "lacks": ["3 c lacks label"],
+        }
 
         page.frame.click(".merger-table-row:nth-child(3) .merger-remove")
         page.set("#merger-add-table", D)
@@ -85,12 +108,15 @@ def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(m
             "Tables: The tables' columns have the same names but hold different kinds of values: "
             "choose tables with compatible columns"
         )
+        assert page.frame.evaluate(SHOWN)["rows"] == ["1 a 10 rows", "2 b 1 row", "3 d 10 rows"]
+        assert page.frame.evaluate(CHECK)["line"] == "", "the line under Merge Tables says it alone"
 
         page.frame.click(".merger-table-row:nth-child(3) .merger-remove")
         page.frame.click(".merger-table-row:nth-child(2) .merger-up")
         page.frame.wait_for_function(FACTS)
         shown = page.frame.evaluate(SHOWN)
         assert shown["rows"] == ["1 b 1 row", "2 a 10 rows"]
+        assert page.frame.evaluate(MATCH)
         assert shown["name"] == "b_a_merged"
         assert shown["focus"] == "merger-row-btn merger-down", "b is first now: the focus stays on its other arrow"
 
@@ -101,6 +127,58 @@ def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(m
         assert page.started() == [{"table_urls": B + "\n" + A, "dataset_name": "", "table_name": "both"}], (
             "the run body is the page's fields, nothing else"
         )
+        assert page.errors == []
+
+
+# Whether the grid was ever missing once the browser had drawn, from now on.
+WATCH = """() => {
+  window.gridGone = false;
+  new MutationObserver(() => {
+    if (!document.querySelector('#merger-check table')) window.gridGone = true;
+  }).observe(document.getElementById('merger-check'), { childList: true, subtree: true });
+}"""
+
+
+def test_the_grid_stays_while_an_output_field_is_edited_and_goes_with_a_list_edit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _tables(monkeypatch)
+    context = {"resourceType": "table", "resourceUrls": [A, C, B]}
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
+        page.frame.wait_for_function(GRID)
+        page.frame.evaluate(WATCH)
+        page.set("#merger-table-name", "both")
+        assert page.frame.evaluate(SHOWN)["rows"] == ["1 a 10 rows", "2 c 5 rows", "3 b 1 row"]
+        page.frame.wait_for_function("() => document.querySelector('[data-start]').title.startsWith('Tables')")
+        assert page.checked()[-1]["table_name"] == "both"
+        assert page.frame.evaluate("() => window.gridGone") is False, "the same tables: the grid stays"
+
+        page.frame.click(".merger-table-row:nth-child(2) .merger-remove")
+        assert page.frame.evaluate(GRID) is False, "other tables: the grid goes before the check answers"
+        assert page.frame.evaluate(SHOWN)["rows"] == ["1 a", "2 b"]
+        page.frame.wait_for_function(MATCH)
+        assert page.errors == []
+
+
+def test_the_grid_shows_every_column_that_differs(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(A, columns=tuple("abcdefgh")), _Table(B, columns=("a",)))
+    context = {"resourceType": "table", "resourceUrls": [A, B]}
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
+        page.frame.wait_for_function(GRID)
+        check = page.frame.evaluate(CHECK)
+        assert check["columns"] == list("bcdefgh")
+        assert check["rows"] == ["1 a " + " ".join("✓" * 7), "2 b " + " ".join("–" * 7)]
+        assert page.start_button()[2].endswith("f (not in table 2), and 2 more"), "the sentence names five"
+        assert page.errors == []
+
+
+def test_a_table_that_cant_be_opened_says_so_in_its_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    _tables(monkeypatch)
+    context = {"resourceType": "table", "resourceUrls": [A, E, B]}
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
+        page.frame.wait_for_function("() => document.querySelector('[data-start]').title.includes('opened')")
+        assert page.frame.evaluate(SHOWN)["rows"] == ["1 a 10 rows", "2 e can't be opened", "3 b 1 row"]
+        assert page.frame.evaluate(CHECK)["line"] == ""
         assert page.errors == []
 
 
@@ -125,4 +203,17 @@ def test_a_kept_page_draws_the_list_it_gets_back(monkeypatch: pytest.MonkeyPatch
         shown = page.frame.evaluate(SHOWN)
         assert shown["rows"] == ["1 a 10 rows", "2 b 1 row"]
         assert shown["facts"].startswith("Makes p / d / both (numbered if that name is taken): 11 rows")
+        assert page.errors == []
+
+
+def test_a_kept_page_of_tables_that_differ_draws_the_grid(monkeypatch: pytest.MonkeyPatch) -> None:
+    _tables(monkeypatch)
+    kept = {"table_urls": C + "\n" + A}
+    with (
+        PluginHarness.from_manifest(PLUGIN_DIR) as harness,
+        open_page(harness, capabilities=["keep"], state=kept) as page,
+    ):
+        page.frame.wait_for_function(GRID)
+        assert page.frame.evaluate(CHECK)["rows"] == ["1 c –", "2 a ✓"]
+        assert page.frame.evaluate(SHOWN)["rows"] == ["1 c 5 rows", "2 a 10 rows"]
         assert page.errors == []

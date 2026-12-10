@@ -59,6 +59,8 @@ table_statistics = [
 image_metrics = [
     "numpy",
     "pillow",
+    # `RunRequest` and `ctx.request` (what a measurement runs with), `ctx.output` (the tables it reports): SDK 0.8.
+    "3lc-compute-plugin-sdk>=0.8.0.dev0",
 ]
 
 # Every plugin advertises itself here; the host iterates this group to discover them all.

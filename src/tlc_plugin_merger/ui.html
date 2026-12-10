@@ -21,6 +21,7 @@
   font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 10px; color: var(--text-muted);
 }
 .merger-rows { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
+.merger-rows.merger-rows-unread { color: var(--error); }
 .merger-row-btn {
   background: none; border: none; color: var(--text-muted);
   cursor: pointer; font-size: 13px; padding: 0 3px; line-height: 1; opacity: .6;
@@ -29,6 +30,19 @@
 .merger-row-btn.merger-remove:hover:not(:disabled) { color: var(--error); }
 .merger-row-btn:disabled { opacity: .2; cursor: default; }
 .merger-no-tables { padding: 12px 0; text-align: center; font-size: 11px; color: var(--text-muted); }
+
+/* Under the list: that the columns match, or which differ. */
+.merger-compat { font-size: 11px; padding: 6px 10px; border-radius: 6px; margin-top: 6px; }
+.merger-compat-ok { background: var(--success-bg); color: var(--success); }
+.merger-compat-err { background: var(--error-bg); color: var(--error); }
+/* The columns that differ: a row per table, a column per column; scrolls sideways when it is wider than the box. */
+.merger-grid-wrap { overflow-x: auto; margin-top: 6px; }
+.merger-grid { border-collapse: collapse; }
+.merger-grid th, .merger-grid td { padding: 2px 8px; white-space: nowrap; text-align: center; }
+.merger-grid .merger-grid-col { font-weight: 600; font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 10px; }
+.merger-grid .merger-grid-table { font-weight: 600; text-align: left; color: var(--text); }
+.merger-grid-has { color: var(--success); font-weight: 700; }
+.merger-grid-lacks { color: var(--text-muted); }
 
 /* One line kept free for Merge Tables' reason, so the page does not move as it comes and goes. */
 .merger-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
@@ -62,6 +76,9 @@
         <label class="form-label" for="merger-add-table">Add a table</label>
         <tlc-table-field id="merger-add-table" autocomplete="off" placeholder="Paste a table URL or click Browse…"></tlc-table-field>
       </div>
+
+      <!-- What the check found of the tables' columns: that they match, or a grid of those that differ. -->
+      <div id="merger-check"></div>
       </div>
 
       <div>
@@ -149,7 +166,7 @@
     setTables(urls);
   }
 
-  // The rows: position, name, URL, row count (once the check has it), then ↑ ↓ ×.
+  // The rows: position, name, URL, row count (once the check has read the tables), then ↑ ↓ ×.
   function drawList() {
     var urls = tables();
     // A redraw keeps the focus on the same table's button, so ↑ and ↓ can be pressed again.
@@ -199,19 +216,77 @@
   // ── What a merge would make: Merge's own check of the fields, as the job will run it ──
   function plural(n, word) { return n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's'); }
 
+  var checkBox = document.getElementById('merger-check');
+  // The list the row counts and the box under it were drawn for. Every edit drops the check's verdict until it
+  // answers again; an edit of the output fields leaves the list as it was, and so what was drawn of its tables.
+  var drawnFor = null;
+
   function drawFacts(verdict) {
-    var facts = (verdict && verdict.ok && verdict.facts) || {};
-    var rows = facts['rows per table'] || [];
+    var facts = (verdict && verdict.facts) || {};
+    if (verdict || field.value !== drawnFor) {
+      drawnFor = verdict ? field.value : null;
+      drawRows(facts['rows per table']);
+      drawCheck(verdict, facts);
+    }
+    var made = verdict && verdict.ok ? facts : {};
+    datasetField.placeholder = made.dataset || NO_DATASET;
+    nameField.placeholder = made['table name'] || NO_NAME;
+    document.getElementById('merger-facts').textContent = made.rows == null ? ''
+      : 'Makes ' + made.project + ' / ' + made.dataset + ' / ' + made['table name'] +
+        ' (numbered if that name is taken): ' + plural(made.rows, 'row') + '.';
+  }
+
+  // Each table's rows beside it; a table the check could not open says so there.
+  function drawRows(rows) {
     Array.prototype.forEach.call(list.querySelectorAll('.merger-rows'), function(span, i) {
-      span.textContent = rows[i] == null ? '' : plural(rows[i], 'row');
+      var n = rows ? rows[i] : undefined;
+      span.textContent = typeof n === 'number' ? plural(n, 'row') : n === null ? 'can\'t be opened' : '';
+      span.classList.toggle('merger-rows-unread', n === null);
     });
-    datasetField.placeholder = facts.dataset || NO_DATASET;
-    nameField.placeholder = facts['table name'] || NO_NAME;
-    document.getElementById('merger-facts').textContent = facts.rows == null ? ''
-      : 'Makes ' + facts.project + ' / ' + facts.dataset + ' / ' + facts['table name'] +
-        ' (numbered if that name is taken): ' +
-        plural(facts.rows, 'row') + ', the same ' + plural(facts.columns, 'column') + ' in all ' +
-        rows.length + ' tables.';
+  }
+
+  // Under the list: that the columns match, or a grid of the columns that are not in every table. Any other
+  // refusal is said by the line under Merge Tables alone.
+  function drawCheck(verdict, facts) {
+    checkBox.textContent = '';
+    var lacking = facts['columns not in every table'];
+    if (verdict && verdict.ok) {
+      box('merger-compat-ok', '✓ Schemas match — ' + plural(facts.columns, 'column') + ' in all ' +
+        tables().length + ' tables');
+    } else if (verdict && lacking && lacking.length) {
+      box('merger-compat-err', '✗ Schemas don\'t match — a vertical join needs the same columns in every table. ' +
+        'These differ:').appendChild(grid(lacking));
+    }
+  }
+
+  function box(cls, text) {
+    var made = checkBox.appendChild(el('div', 'merger-compat ' + cls, ''));
+    made.appendChild(el('div', '', text));
+    return made;
+  }
+
+  // The columns not in every table: a row per listed table, a column per such column, ✓ where the table has it
+  // and – where it lacks it. The check names the tables that lack a column by their place in the list, from 1.
+  function grid(lacking) {
+    var wrap = el('div', 'merger-grid-wrap', '');
+    var table = wrap.appendChild(el('table', 'merger-grid', ''));
+    table.setAttribute('aria-label', 'Columns not in every table');
+    var head = table.appendChild(el('thead', '', '')).appendChild(el('tr', '', ''));
+    head.appendChild(el('td', '', ''));
+    lacking.forEach(function(c) { head.appendChild(el('th', 'merger-grid-col', c.column)).scope = 'col'; });
+    var body = table.appendChild(el('tbody', '', ''));
+    tables().forEach(function(url, i) {
+      var label = (i + 1) + ' ' + API.format.tableName(url);
+      var row = body.appendChild(el('tr', '', ''));
+      row.appendChild(el('th', 'merger-grid-table', label)).scope = 'row';
+      lacking.forEach(function(c) {
+        var has = c['not in table'].indexOf(i + 1) < 0;
+        var cell = row.appendChild(el('td', has ? 'merger-grid-has' : 'merger-grid-lacks', has ? '✓' : '–'));
+        cell.title = label + (has ? ' has ' : ' lacks ') + c.column;
+        cell.setAttribute('aria-label', cell.title);
+      });
+    });
+    return wrap;
   }
 
   // ── Init: a page opened for tables starts with them in the list ──

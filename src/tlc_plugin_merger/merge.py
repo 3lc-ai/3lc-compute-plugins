@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from tlc_plugin_sdk.request import RequestProblems
 from tlc_plugin_sdk.shared.tables import open_table
@@ -78,8 +78,21 @@ class Plan:
         return f"Merged {len(self.tables)} tables into '{made.name}': {made.rows} rows."
 
 
+class _Read(NamedTuple):
+    """A listed table, opened: the table, its columns in its own order, and its rows."""
+
+    table: Any
+    columns: list[str]
+    rows: int
+
+
 def plan_merge(request: MergeRequest) -> Plan:
     """Open the tables of ``request`` and decide where their rows go.
+
+    Every listed table is opened before anything is refused, each URL once. A refusal about the tables carries
+    what was found for the page: ``rows per table`` (``None`` for a table that can't be opened) and, when the
+    columns differ, ``columns not in every table``: each such column, in the order the tables first name it, with
+    the positions in the list (from 1) of the tables that lack it.
 
     Raises:
         RequestProblems: When a table can't be opened, the tables' columns differ or hold different kinds of
@@ -87,35 +100,62 @@ def plan_merge(request: MergeRequest) -> Plan:
 
     """
     urls = request.table_urls
-    tables = []
-    for index, url in enumerate(urls):
-        try:
-            tables.append(open_table(url, TABLES))
-        except RequestProblems:
-            msg = f"Table {index + 1} ({name_of(url)}) can't be opened: remove it, or choose a table that exists"
-            raise RequestProblems.one(msg, TABLES) from None
-    columns = [set(table.columns) for table in tables]
-    differing = sorted(set.union(*columns) - set.intersection(*columns))
-    if differing:
-        raise RequestProblems.one(_columns_differ(differing, columns), TABLES)
-    _refuse_other_kinds(tables)
-    first = tables[0]
+    opened = {url: _open(url) for url in dict.fromkeys(urls)}
+    read = [opened[url] for url in urls]
+    found: dict[str, Any] = {"rows per table": [None if table is None else table.rows for table in read]}
+    for index, table in enumerate(read):
+        if table is None:
+            name = name_of(urls[index])
+            msg = f"Table {index + 1} ({name}) can't be opened: remove it, or choose a table that exists"
+            raise RequestProblems.one(msg, TABLES, facts=found)
+    tables = [table for table in read if table is not None]
+    lacking = _not_in_every_table([table.columns for table in tables])
+    if lacking:
+        found["columns not in every table"] = [
+            {"column": column, "not in table": positions} for column, positions in lacking
+        ]
+        raise RequestProblems.one(_columns_differ(lacking), TABLES, facts=found)
+    _refuse_other_kinds([table.table for table in tables], found)
+    first = tables[0].table
     project, dataset = first.project_name, request.dataset_name or first.dataset_name
     if not project or not dataset:
         msg = "The first table is in no project's dataset: put a table that is in one first"
-        raise RequestProblems.one(msg, TABLES)
+        raise RequestProblems.one(msg, TABLES, facts=found)
     return Plan(
-        tables=tables,
-        rows=[len(table) for table in tables],
-        columns=len(columns[0]),
+        tables=[table.table for table in tables],
+        rows=[table.rows for table in tables],
+        columns=len(tables[0].columns),
         project=project,
         dataset=dataset,
         name=request.output_name(),
     )
 
 
-def _refuse_other_kinds(tables: list[Any]) -> None:
-    """Refuse tables whose columns of one name hold different kinds of values, as the join itself would.
+def _open(url: str) -> _Read | None:
+    """The table at ``url`` with its columns and rows; ``None`` when it or its columns can't be read."""
+    try:
+        table = open_table(url, TABLES)
+    except RequestProblems:
+        return None
+    try:
+        return _Read(table, list(table.columns), len(table))
+    except Exception as error:
+        logger.info("Could not read the columns of table %s: %s", url, error)
+        return None
+
+
+def _not_in_every_table(columns: list[list[str]]) -> list[tuple[str, list[int]]]:
+    """Each column some table lacks, in the order the tables first name it, with the positions (from 1) of those
+    that lack it."""
+    sets = [set(names) for names in columns]
+    named = dict.fromkeys(name for names in columns for name in names)
+    lacking = [(name, [i + 1 for i, has in enumerate(sets) if name not in has]) for name in named]
+    return [(name, positions) for name, positions in lacking if positions]
+
+
+def _refuse_other_kinds(tables: list[Any], found: dict[str, Any]) -> None:
+    """Refuse tables whose columns of one name hold different kinds of values, as the join itself would; the
+    refusal carries ``found``.
 
     tlc decides this as it makes the joined table's schema and has no public call that asks without writing the
     table, so this applies the joined table's own rule, the way the joined table calls it.
@@ -132,16 +172,17 @@ def _refuse_other_kinds(tables: list[Any]) -> None:
             "The tables' columns have the same names but hold different kinds of values: "
             "choose tables with compatible columns"
         )
-        raise RequestProblems.one(msg, TABLES) from None
+        raise RequestProblems.one(msg, TABLES, facts=found) from None
 
 
-def _columns_differ(differing: list[str], columns: list[set[str]]) -> str:
-    """The refusal for tables whose columns differ: each column some table lacks, and the tables that lack it."""
+def _columns_differ(lacking: list[tuple[str, list[int]]]) -> str:
+    """The refusal for tables whose columns differ: the first columns some table lacks, with the tables that lack
+    them, and how many more."""
     named = [
-        f"{column} (not in table {', '.join(str(i + 1) for i, has in enumerate(columns) if column not in has)})"
-        for column in differing[:NAMED_COLUMNS]
+        f"{column} (not in table {', '.join(str(position) for position in positions)})"
+        for column, positions in lacking[:NAMED_COLUMNS]
     ]
-    more = len(differing) - len(named)
+    more = len(lacking) - len(named)
     return (
         "Choose tables with the same columns. These are not in every table: "
         + ", ".join(named)
