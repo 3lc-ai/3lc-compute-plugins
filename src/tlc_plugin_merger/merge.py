@@ -155,38 +155,46 @@ def _not_in_every_table(columns: list[list[str]]) -> list[tuple[str, list[int]]]
 
 
 def _refuse_other_kinds(tables: list[Any], found: dict[str, Any]) -> None:
-    """Refuse tables whose columns of one name hold different kinds of values, as the join itself would; the
-    refusal carries ``found``.
+    """Refuse tables whose columns of one name hold different kinds of values, as the join itself would, naming
+    those columns; the refusal carries ``found``.
 
     tlc decides this as it makes the joined table's schema and has no public call that asks without writing the
-    table, so this applies the joined table's own rule, the way the joined table calls it. The rule writes what it
-    unifies into the first schema it is given, so it is given copies: the tables stay as they were read.
+    table, so this applies the joined table's own rule, the way the joined table calls it: to the rows, and to each
+    column for the ones to name. The rule writes what it unifies into the first schema it is given, so it is given
+    copies: the tables stay as they were read.
     """
     from tlc.helpers.schema_helper import SchemaHelper
 
-    try:
-        SchemaHelper._unify_schemas(
-            "rows", [deepcopy(table.rows_schema) for table in tables], strict=False, try_superset_value_map=True
-        )
-    except ValueError as error:
-        logger.info("Merge refused: the tables' schemas can't be made one (%s)", error)
-        msg = (
-            "The tables' columns have the same names but hold different kinds of values: "
-            "choose tables with compatible columns"
-        )
-        raise RequestProblems.one(msg, TABLES, facts=found) from None
+    def unify(name: str, schemas: list[Any]) -> str:
+        """What keeps ``schemas`` from being made one; empty when nothing does."""
+        try:
+            SchemaHelper._unify_schemas(name, deepcopy(schemas), strict=False, try_superset_value_map=True)
+        except ValueError as error:
+            return str(error)
+        return ""
+
+    why = unify("rows", [table.rows_schema for table in tables])
+    if not why:
+        return
+    logger.info("Merge refused: the tables' schemas can't be made one (%s)", why)
+    # Every table has the first's columns: tables whose columns differ are refused before this.
+    columns = list(tables[0].rows_schema.values)
+    differ = [column for column in columns if unify(column, [table.rows_schema.values[column] for table in tables])]
+    msg = "Choose tables whose columns hold the same kinds of values"
+    if differ:
+        msg += ". These differ: " + _first_few(differ)
+    raise RequestProblems.one(msg, TABLES, facts=found)
 
 
 def _columns_differ(lacking: list[tuple[str, list[int]]]) -> str:
     """The refusal for tables whose columns differ: the first columns some table lacks, with the tables that lack
     them, and how many more."""
-    named = [
-        f"{column} (not in table {', '.join(str(position) for position in positions)})"
-        for column, positions in lacking[:NAMED_COLUMNS]
-    ]
-    more = len(lacking) - len(named)
-    return (
-        "Choose tables with the same columns. These are not in every table: "
-        + ", ".join(named)
-        + (f", and {more} more" if more else "")
-    )
+    return "Choose tables with the same columns. These are not in every table: " + _first_few([
+        f"{column} (not in table {', '.join(str(position) for position in positions)})" for column, positions in lacking
+    ])
+
+
+def _first_few(names: list[str]) -> str:
+    """The first ``NAMED_COLUMNS`` of ``names``, and how many more."""
+    more = len(names) - NAMED_COLUMNS
+    return ", ".join(names[:NAMED_COLUMNS]) + (f", and {more} more" if more > 0 else "")

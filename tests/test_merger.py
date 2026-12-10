@@ -254,18 +254,35 @@ def test_a_refusal_names_a_few_columns_and_counts_the_rest_and_its_facts_hold_th
     assert [c["column"] for c in refusal.facts["columns not in every table"]] == list("bcdefgh")
 
 
-def test_columns_of_one_name_and_another_kind_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_columns_of_one_name_and_another_kind_are_refused_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
     _fake_tlc(monkeypatch, _Table(A), _Table(B), _Table(C, 3, kinds={"label": "text"}))
     refusal = _refusal(_request(A, B, C))
     assert refusal.problems == [
         {
             "field": "table_urls",
-            "message": "The tables' columns have the same names but hold different kinds of values: "
-            "choose tables with compatible columns",
+            "message": "Choose tables whose columns hold the same kinds of values. These differ: label",
         }
     ]
     assert refusal.facts == {"rows per table": [10, 10, 3]}
     assert merge.plan_merge(_request(A, B)).rows == [10, 10]
+
+
+def test_a_kinds_refusal_names_every_column_the_rule_refuses_a_few_and_counts_the_rest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    columns = tuple("abcdefgh")
+    _fake_tlc(
+        monkeypatch, _Table(A, columns=columns), _Table(B, columns=columns, kinds=dict.fromkeys("bcdefgh", "text"))
+    )
+    message = _problem(_request())["message"]
+    assert (
+        message == "Choose tables whose columns hold the same kinds of values. These differ: b, c, d, e, f, and 2 more"
+    )
+
+
+def test_rows_that_differ_as_a_whole_are_refused_without_a_column(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(A), _Table(B, writable=False))
+    assert _problem(_request())["message"] == "Choose tables whose columns hold the same kinds of values"
 
 
 def test_the_check_leaves_the_tables_schemas_as_it_read_them(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -354,7 +371,9 @@ def test_columns_of_another_kind_fail_the_job_before_it_writes(monkeypatch: pyte
     joined = _fake_tlc(monkeypatch, _Table(A), _Table(B, kinds={"label": "text"}))
     terminal = _run({"table_urls": [A, B]})[-1]
     assert terminal["event"] == "error"
-    assert terminal["message"].startswith("table_urls: The tables' columns have the same names but hold different")
+    assert terminal["message"] == (
+        "table_urls: Choose tables whose columns hold the same kinds of values. These differ: label"
+    )
     assert joined == {}
 
 

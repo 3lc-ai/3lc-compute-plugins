@@ -293,13 +293,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`mcp-tools.json`, written from the model) takes the same arguments. The job reports its table as the
   `merged` output (name, URL, rows).
 - **Merge checks the tables as the job will.** As the list changes, the page asks Merge what the merge
-  would make (`PLUGIN_API.state.check`): a line with the new table's project, dataset and name (numbered if the dataset already has a table of that name) and its rows. What
-  can't be merged is said by Merge Tables, in the
-  words the job and the tool use: a table that can't be opened is named by its position, differing columns
-  are named with the tables that lack them, columns of one name that hold different kinds of values are
-  refused, and a first table in no dataset is refused. The job checks the
-  same before it writes anything. The `/columns` route is gone: the table of differing columns, and which
-  tables can't be opened, come from the check.
+  would make (`PLUGIN_API.state.check`): a line with the new table's project, dataset and name and its rows.
+  What can't be merged is said by Merge Tables, in the words the job and the tool use: a table that can't be
+  opened is named by its position, differing columns are named with the tables that lack them, columns of one
+  name that hold different kinds of values are refused and named, and a first table in no dataset is refused.
+  The job checks the same before it writes anything. The `/columns` route is gone: the table of differing
+  columns, and which tables can't be opened, come from the check. The box under the list says "Both tables
+  have the same 2 columns" ("All 3 tables have…") where it said "Schemas match — 2 columns", heads the table
+  of differing columns "Columns not in every table", and keeps its room while the check is asked; it no
+  longer says "Checking table compatibility…" then.
 - **Merge lists its jobs under the form.** The merges under way and the last that ended, whoever started
   them, each with its progress, what it made ("Merged 3 tables into 'a_b_c_merged': 16 rows."), Open and
   Stop, titled by the new table and the number of tables (`a_b_merged · 2 tables`). Merge Tables starts a

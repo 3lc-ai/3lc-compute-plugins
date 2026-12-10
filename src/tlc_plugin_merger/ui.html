@@ -7,7 +7,9 @@
 /* A table the check could not open says so in its row of the list. */
 .merger-unread { font-size: 10px; color: var(--error); white-space: nowrap; }
 
-/* Under the list: that the columns match, or which differ. */
+/* Under the list: that the columns match, or which differ. The box holds its children's margins, so the room it
+   keeps while the check is asked is all the room it took. */
+.merger-check { display: flow-root; }
 .merger-compat { font-size: 11px; padding: 6px 10px; border-radius: 6px; margin-top: 6px; }
 .merger-compat-ok { background: var(--success-bg); color: var(--success); }
 .merger-compat-err { background: var(--error-bg); color: var(--error); }
@@ -41,12 +43,12 @@
       <!-- The tables, in the order their rows are stacked; the table field under the rows adds one. -->
       <div class="form-group">
         <label class="form-label required" for="merger-tables">Tables</label>
-        <tlc-table-list id="merger-tables" name="table_urls" ordered placeholder="Paste a table URL or click Browse…"
-          empty-text="No tables yet. Add two or more below, or select them on a project page and choose Merge from Actions."></tlc-table-list>
+        <tlc-table-list id="merger-tables" name="table_urls" ordered
+          empty-text="No tables yet. Add them below, or select them on a project page and choose Merge from Actions."></tlc-table-list>
       </div>
 
       <!-- What the check found of the tables' columns: that they match, or a grid of those that differ. -->
-      <div id="merger-check"></div>
+      <div id="merger-check" class="merger-check"></div>
       </div>
 
       <div>
@@ -103,11 +105,16 @@
   function plural(n, word) { return n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's'); }
 
   var checkBox = document.getElementById('merger-check');
+  var factsLine = document.getElementById('merger-facts');
   // The list what was drawn of its tables (the rows' details, the box under it) was drawn for. Every edit drops the
   // check's verdict until it answers again; an edit of the output fields leaves the list as it was, and so the drawing.
   var drawnFor = null;
-  // The tables the check could not open, and each row's detail cell, by URL; a cell is drawn when the check answers.
-  var unread = {}, cells = {};
+
+  // While the check is asked (its verdict null), what was drawn from it keeps the room it took, so the page holds
+  // still. With no tables listed nothing is asked, and the room goes.
+  function keepRoom(box, verdict) {
+    box.style.minHeight = verdict || !list.value.length ? '' : box.offsetHeight + 'px';
+  }
 
   function drawFacts(verdict) {
     var facts = (verdict && verdict.facts) || {};
@@ -115,26 +122,26 @@
     if (verdict || listed !== drawnFor) {
       drawnFor = verdict ? listed : null;
       drawRows(facts['rows per table']);
+      keepRoom(checkBox, verdict);
       drawCheck(verdict, facts);
     }
     var made = verdict && verdict.ok ? facts : {};
     datasetField.placeholder = made.dataset || NO_DATASET;
     nameField.placeholder = made['table name'] || NO_NAME;
-    document.getElementById('merger-facts').textContent = made.rows == null ? ''
-      : 'Makes ' + made.project + ' / ' + made.dataset + ' / ' + made['table name'] +
-        ' (numbered if that name is taken): ' + plural(made.rows, 'row') + '.';
+    keepRoom(factsLine, verdict);
+    factsLine.textContent = made.rows == null ? ''
+      : 'Makes ' + made.project + ' / ' + made.dataset + ' / ' + made['table name'] + ': ' +
+        plural(made.rows, 'row') + '.';
   }
 
   // A table the check could not open (its rows are null) says so in its row; the list counts the others' rows.
+  // Setting rowDetail fills every row's detail again, from an empty cell, and each row added after.
   function drawRows(rows) {
-    unread = {};
+    var unread = {};
     list.value.forEach(function(url, i) { if (rows && rows[i] === null) unread[url] = true; });
-    Object.keys(cells).forEach(drawDetail);
-  }
-
-  function drawDetail(url) {
-    cells[url].textContent = '';
-    if (unread[url]) cells[url].appendChild(el('span', 'merger-unread', 'can\'t be opened'));
+    list.rowDetail = function(url, cell) {
+      if (unread[url]) cell.appendChild(el('span', 'merger-unread', 'can\'t be opened'));
+    };
   }
 
   // Under the list: that the columns match, or a grid of the columns that are not in every table. Any other
@@ -143,11 +150,11 @@
     checkBox.textContent = '';
     var lacking = facts['columns not in every table'];
     if (verdict && verdict.ok) {
-      box('merger-compat-ok', '✓ Schemas match — ' + plural(facts.columns, 'column') + ' in all ' +
-        list.value.length + ' tables');
+      var n = list.value.length;
+      box('merger-compat-ok', '✓ ' + (n === 2 ? 'Both tables have' : 'All ' + n + ' tables have') + ' the same ' +
+        plural(facts.columns, 'column'));
     } else if (verdict && lacking && lacking.length) {
-      box('merger-compat-err', '✗ Schemas don\'t match — a vertical join needs the same columns in every table. ' +
-        'These differ:').appendChild(grid(lacking));
+      box('merger-compat-err', '✗ Columns not in every table:').appendChild(grid(lacking));
     }
   }
 
@@ -181,7 +188,6 @@
     return wrap;
   }
 
-  list.rowDetail = function(url, cell) { cells[url] = cell; };
   API.state.check(drawFacts);
 })();
 </script>

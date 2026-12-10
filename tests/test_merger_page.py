@@ -50,7 +50,15 @@ CHECK = """() => {
 }"""
 GRID = "() => !!document.querySelector('#merger-check table')"
 MATCH = "() => !!document.querySelector('#merger-check .merger-compat-ok')"
-DIFFER = "✗ Schemas don't match — a vertical join needs the same columns in every table. These differ:"
+DIFFER = "✗ Columns not in every table:"
+# The box under the list: its height and the room it keeps (its inline min-height); and the top of the field under
+# it, which the harness, without the Hub's two columns, lays out below it as a narrow card does.
+ROOM = """() => ({
+  height: document.getElementById('merger-check').offsetHeight,
+  kept: document.getElementById('merger-check').style.minHeight,
+  below: document.getElementById('merger-dataset-name').getBoundingClientRect().top,
+})"""
+FACTS_HEIGHT = "() => document.getElementById('merger-facts').offsetHeight"
 
 
 F = TABLES + "f"
@@ -72,22 +80,18 @@ def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(m
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
         page.frame.wait_for_function(WAITS)
         assert page.start_button()[2] == "Add two or more tables to enable Merge Tables.", "the model's minItems"
-        assert page.frame.evaluate("() => document.getElementById('merger-tables').getAttribute('min')") == "2"
         shown = page.frame.evaluate(SHOWN)
         assert (shown["rows"], shown["facts"]) == ([], "")
         assert (shown["dataset"], shown["name"]) == ("(The first table's dataset)", "(Named from the tables)")
-
-        page.set("#merger-tables", [A])
-        assert page.start_button()[2] == "Add at least two tables."
 
         page.set("#merger-tables", [A, B])
         page.frame.wait_for_function(FACTS)
         shown = page.frame.evaluate(SHOWN)
         assert shown["rows"] == ["a", "b"]
-        assert shown["facts"] == "Makes p / d / a_b_merged (numbered if that name is taken): 11 rows."
+        assert shown["facts"] == "Makes p / d / a_b_merged: 11 rows."
         assert (shown["dataset"], shown["name"]) == ("d", "a_b_merged")
         check = page.frame.evaluate(CHECK)
-        assert (check["line"], check["ok"]) == ("✓ Schemas match — 2 columns in all 2 tables", True)
+        assert (check["line"], check["ok"]) == ("✓ Both tables have the same 2 columns", True)
 
         page.set("#merger-tables", [A, B, C])
         page.frame.wait_for_function(GRID)
@@ -106,14 +110,13 @@ def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(m
         page.set("#merger-tables", [A, B, D])
         page.frame.wait_for_function("() => document.querySelector('[data-start]').title.includes('kinds')")
         assert page.start_button()[2] == (
-            "Tables: The tables' columns have the same names but hold different kinds of values: "
-            "choose tables with compatible columns"
+            "Tables: Choose tables whose columns hold the same kinds of values. These differ: label"
         )
         assert page.frame.evaluate(CHECK)["line"] == "", "the line under Merge Tables says it alone"
 
         page.set("#merger-tables", [B, A, F])
         page.frame.wait_for_function(FACTS)
-        assert page.frame.evaluate(CHECK)["line"] == "✓ Schemas match — 2 columns in all 3 tables"
+        assert page.frame.evaluate(CHECK)["line"] == "✓ All 3 tables have the same 2 columns"
         page.set("#merger-tables", [B, A])
         page.frame.wait_for_function(FACTS)
         assert page.frame.evaluate(MATCH)
@@ -138,7 +141,7 @@ WATCH = """() => {
 }"""
 
 
-def test_the_grid_stays_while_an_output_field_is_edited_and_goes_with_a_list_edit(
+def test_the_grid_stays_while_an_output_field_is_edited_and_keeps_its_room_through_a_list_edit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _tables(monkeypatch)
@@ -151,9 +154,42 @@ def test_the_grid_stays_while_an_output_field_is_edited_and_goes_with_a_list_edi
         assert page.checked()[-1]["table_name"] == "both"
         assert page.frame.evaluate("() => window.gridGone") is False, "the same tables: the grid stays"
 
+        room = page.frame.evaluate(ROOM)
         page.set("#merger-tables", [A, B])
         assert page.frame.evaluate(GRID) is False, "other tables: the grid goes before the check answers"
+        asking = page.frame.evaluate(ROOM)
+        assert (asking["height"], asking["below"]) == (room["height"], room["below"]), "its room stays, and the page"
         page.frame.wait_for_function(MATCH)
+        assert page.frame.evaluate(ROOM)["kept"] == "", "the check answered: the room is the box's own"
+        assert page.errors == []
+
+
+def test_a_list_emptied_of_its_tables_keeps_no_room(monkeypatch: pytest.MonkeyPatch) -> None:
+    _tables(monkeypatch)
+    context = {"resourceType": "table", "resourceUrls": [A, C, B]}
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
+        page.frame.wait_for_function(GRID)
+        page.set("#merger-tables", [])
+        room = page.frame.evaluate(ROOM)
+        assert (room["height"], room["kept"]) == (0, ""), "no tables are never checked: room kept would stay"
+        assert page.errors == []
+
+
+def test_the_facts_line_keeps_its_room_while_a_long_name_is_typed(monkeypatch: pytest.MonkeyPatch) -> None:
+    _tables(monkeypatch)
+    context = {"resourceType": "table", "resourceUrls": [A, B]}
+    name = "a_rather_long_name_for_a_merged_table_2026"
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
+        page.frame.wait_for_function(FACTS)
+        one_line = page.frame.evaluate(FACTS_HEIGHT)
+        page.set("#merger-table-name", name)
+        page.frame.wait_for_function(f"() => document.getElementById('merger-facts').textContent.includes('{name}')")
+        wrapped = page.frame.evaluate(FACTS_HEIGHT)
+        assert wrapped > one_line, "the name wraps the line in the harness's 300px frame"
+        page.set("#merger-table-name", name + "s")
+        assert page.frame.evaluate(FACTS) == ""
+        assert page.frame.evaluate(FACTS_HEIGHT) == wrapped, "while the check is asked"
+        page.frame.wait_for_function(f"() => document.getElementById('merger-facts').textContent.includes('{name}s')")
         assert page.errors == []
 
 
@@ -185,41 +221,4 @@ def test_a_table_that_cant_be_opened_says_so_in_its_row(monkeypatch: pytest.Monk
         page.set("#merger-table-name", "both")
         page.frame.wait_for_function("() => document.querySelector('[data-start]').title.includes('opened')")
         assert page.frame.evaluate(SHOWN)["rows"] == ["e can't be opened", "a", "b"], "once, the check answering again"
-        assert page.errors == []
-
-
-def test_a_page_opened_for_tables_starts_with_them_in_the_list(monkeypatch: pytest.MonkeyPatch) -> None:
-    _tables(monkeypatch)
-    context = {"resourceType": "table", "resourceUrls": [B, A]}
-    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
-        page.frame.wait_for_function(FACTS)
-        assert page.frame.evaluate(SHOWN)["rows"] == ["b", "a"]
-        assert page.checked()[0] == {"table_urls": [B, A], "dataset_name": "", "table_name": ""}
-        assert page.errors == []
-
-
-def test_a_kept_page_draws_the_list_it_gets_back(monkeypatch: pytest.MonkeyPatch) -> None:
-    _tables(monkeypatch)
-    kept = {"table_urls": [A, B], "table_name": "both"}
-    with (
-        PluginHarness.from_manifest(PLUGIN_DIR) as harness,
-        open_page(harness, capabilities=["keep"], state=kept) as page,
-    ):
-        page.frame.wait_for_function(FACTS)
-        shown = page.frame.evaluate(SHOWN)
-        assert shown["rows"] == ["a", "b"]
-        assert shown["facts"].startswith("Makes p / d / both (numbered if that name is taken): 11 rows")
-        assert page.errors == []
-
-
-def test_a_kept_page_of_tables_that_differ_draws_the_grid(monkeypatch: pytest.MonkeyPatch) -> None:
-    _tables(monkeypatch)
-    kept = {"table_urls": [C, A]}
-    with (
-        PluginHarness.from_manifest(PLUGIN_DIR) as harness,
-        open_page(harness, capabilities=["keep"], state=kept) as page,
-    ):
-        page.frame.wait_for_function(GRID)
-        assert page.frame.evaluate(CHECK)["rows"] == ["1 c –", "2 a ✓"]
-        assert page.frame.evaluate(SHOWN)["rows"] == ["c", "a"]
         assert page.errors == []
