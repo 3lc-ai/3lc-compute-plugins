@@ -9,6 +9,7 @@ its table.
 from __future__ import annotations
 
 import logging
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -158,13 +159,14 @@ def _refuse_other_kinds(tables: list[Any], found: dict[str, Any]) -> None:
     refusal carries ``found``.
 
     tlc decides this as it makes the joined table's schema and has no public call that asks without writing the
-    table, so this applies the joined table's own rule, the way the joined table calls it.
+    table, so this applies the joined table's own rule, the way the joined table calls it. The rule writes what it
+    unifies into the first schema it is given, so it is given copies: the tables stay as they were read.
     """
     from tlc.helpers.schema_helper import SchemaHelper
 
     try:
         SchemaHelper._unify_schemas(
-            "rows", [table.rows_schema for table in tables], strict=False, try_superset_value_map=True
+            "rows", [deepcopy(table.rows_schema) for table in tables], strict=False, try_superset_value_map=True
         )
     except ValueError as error:
         logger.info("Merge refused: the tables' schemas can't be made one (%s)", error)

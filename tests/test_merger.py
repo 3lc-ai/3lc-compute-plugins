@@ -28,8 +28,16 @@ TABLES = "s3://b/projects/p/datasets/d/tables/"
 A, B, C, D, E = (TABLES + name for name in "abcde")
 
 
+class _Rows:
+    """A table's rows schema: the kind of values each column holds, and whether the rows can be written."""
+
+    def __init__(self, kinds: dict[str, str], writable: bool) -> None:
+        self.values = kinds
+        self.writable = writable
+
+
 class _Table:
-    """A table of some rows and columns, in a project's dataset."""
+    """A table of some rows and columns, in a project's dataset; each column holds numbers unless ``kinds`` says."""
 
     def __init__(
         self,
@@ -37,12 +45,13 @@ class _Table:
         rows: int = 10,
         columns: tuple[str, ...] = ("image", "label"),
         dataset: str = "d",
-        kinds: str = "numbers",
+        kinds: dict[str, str] | None = None,
+        writable: bool = True,
     ) -> None:
         self.url = url
         self.rows = rows
         self.columns = list(columns)
-        self.rows_schema = kinds
+        self.rows_schema = _Rows({column: (kinds or {}).get(column, "number") for column in columns}, writable)
         self.project_name = "p"
         self.dataset_name = dataset
 
@@ -50,11 +59,28 @@ class _Table:
         return self.rows
 
 
-def _fake_tlc(monkeypatch: pytest.MonkeyPatch, *tables: _Table) -> dict[str, Any]:
-    """Replace ``tlc`` with these tables (any other can't be opened); what ``join_tables`` was asked is returned.
+def _unify_schemas(name: str, schemas: list[Any], **kwargs: Any) -> Any:
+    """tlc's rule for a joined table's schema, on the fake's schemas: a column's kinds must be the same, and so must
+    the rows' writable flag. As tlc does, the first schema it is given gets what was unified."""
+    assert kwargs == {"strict": False, "try_superset_value_map": True}
+    first = schemas[0]
+    if not isinstance(first, _Rows):
+        if len(set(schemas)) > 1:
+            msg = f"Schema '{name}' has different value types"
+            raise ValueError(msg)
+        return first
+    if len({schema.writable for schema in schemas}) > 1:
+        msg = f"Schema '{name}' has different writable flags"
+        raise ValueError(msg)
+    first.values = {
+        key: _unify_schemas(f"{name}.{key}", [schema.values[key] for schema in schemas], **kwargs)
+        for key in first.values
+    }
+    return first
 
-    Its schemas can be made one when they are the same, asked the way a joined table asks.
-    """
+
+def _fake_tlc(monkeypatch: pytest.MonkeyPatch, *tables: _Table) -> dict[str, Any]:
+    """Replace ``tlc`` with these tables (any other can't be opened); what ``join_tables`` was asked is returned."""
     joined: dict[str, Any] = {}
     by_url = {table.url: table for table in tables}
 
@@ -63,17 +89,10 @@ def _fake_tlc(monkeypatch: pytest.MonkeyPatch, *tables: _Table) -> dict[str, Any
         place = f"s3://b/projects/{kwargs['project_name']}/datasets/{kwargs['dataset_name']}/tables/"
         return types.SimpleNamespace(url=place + kwargs["table_name"])
 
-    def unify_schemas(name: str, schemas: list[str], **kwargs: Any) -> str:
-        assert (name, kwargs) == ("rows", {"strict": False, "try_superset_value_map": True})
-        if len(set(schemas)) > 1:
-            msg = "Schema 'rows.label' has different value types"
-            raise ValueError(msg)
-        return schemas[0]
-
     fake = types.ModuleType("tlc")
     fake.Table = types.SimpleNamespace(from_url=lambda url: by_url[str(url)], join_tables=join_tables)  # type: ignore[attr-defined]
     helper = types.ModuleType("tlc.helpers.schema_helper")
-    helper.SchemaHelper = types.SimpleNamespace(_unify_schemas=unify_schemas)  # type: ignore[attr-defined]
+    helper.SchemaHelper = types.SimpleNamespace(_unify_schemas=_unify_schemas)  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "tlc", fake)
     monkeypatch.setitem(sys.modules, "tlc.helpers", types.ModuleType("tlc.helpers"))
     monkeypatch.setitem(sys.modules, "tlc.helpers.schema_helper", helper)
@@ -236,7 +255,7 @@ def test_a_refusal_names_a_few_columns_and_counts_the_rest_and_its_facts_hold_th
 
 
 def test_columns_of_one_name_and_another_kind_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake_tlc(monkeypatch, _Table(A), _Table(B), _Table(C, 3, kinds="texts"))
+    _fake_tlc(monkeypatch, _Table(A), _Table(B), _Table(C, 3, kinds={"label": "text"}))
     refusal = _refusal(_request(A, B, C))
     assert refusal.problems == [
         {
@@ -247,6 +266,14 @@ def test_columns_of_one_name_and_another_kind_are_refused(monkeypatch: pytest.Mo
     ]
     assert refusal.facts == {"rows per table": [10, 10, 3]}
     assert merge.plan_merge(_request(A, B)).rows == [10, 10]
+
+
+def test_the_check_leaves_the_tables_schemas_as_it_read_them(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(A), _Table(B))
+    first = sys.modules["tlc"].Table.from_url(A)
+    read = first.rows_schema.values
+    merge.plan_merge(_request())
+    assert first.rows_schema.values is read, "tlc's rule writes into the first schema it is given"
 
 
 def test_a_table_may_be_listed_more_than_once(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -324,7 +351,7 @@ def test_a_request_merge_refuses_fails_the_job_with_its_sentence(monkeypatch: py
 
 
 def test_columns_of_another_kind_fail_the_job_before_it_writes(monkeypatch: pytest.MonkeyPatch) -> None:
-    joined = _fake_tlc(monkeypatch, _Table(A), _Table(B, kinds="texts"))
+    joined = _fake_tlc(monkeypatch, _Table(A), _Table(B, kinds={"label": "text"}))
     terminal = _run({"table_urls": [A, B]})[-1]
     assert terminal["event"] == "error"
     assert terminal["message"].startswith("table_urls: The tables' columns have the same names but hold different")

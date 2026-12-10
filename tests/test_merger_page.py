@@ -57,7 +57,13 @@ F = TABLES + "f"
 
 
 def _tables(monkeypatch: pytest.MonkeyPatch) -> None:
-    tables = [_Table(A, 10), _Table(B, 1), _Table(C, 5, columns=("image",)), _Table(D, kinds="texts"), _Table(F, 2)]
+    tables = [
+        _Table(A, 10),
+        _Table(B, 1),
+        _Table(C, 5, columns=("image",)),
+        _Table(D, kinds={"label": "text"}),
+        _Table(F, 2),
+    ]
     _fake_tlc(monkeypatch, *tables)
 
 
