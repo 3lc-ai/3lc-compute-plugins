@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Split's page keeps its height while a slider is dragged. The line under the seed (the table's rows)
+  emptied at each step and came back when the drag paused, so everything below it moved.
+
 - A COCO import of several splits keeps every split's images. The URL alias followed the first split's images
   folder once the project name was typed after the annotations path, so the other splits' tables pointed
   their images at that folder. The alias now stays on the dataset's root. A single annotations file's alias

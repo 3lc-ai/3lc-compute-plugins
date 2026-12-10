@@ -40,6 +40,8 @@
 
 /* One line kept free for Split Table's reason, so the page does not move as it comes and goes. */
 .splitter-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
+/* One line kept free for what a split would make: it empties after each edit until the check answers again. */
+.splitter-facts { min-height: 1lh; }
 </style>
 
 <div class="plugin-page plugin-workbench">
@@ -139,7 +141,7 @@
         <input type="number" id="splitter-seed" name="seed" class="form-control" style="max-width:120px" step="1">
         <div class="form-help">The same seed and table make the same split. Change it for another ordering.</div>
       </div>
-      <div class="form-help" id="splitter-facts"></div>
+      <div class="form-help splitter-facts" id="splitter-facts"></div>
 
       </div>
       </div><!-- /plugin-form-columns -->
