@@ -37,6 +37,8 @@ importer = [
     "pyyaml",
     "numpy",
     "pillow",
+    # `RunRequest` and `ctx.request` (what an import runs with), `ctx.output` (the tables it reports): SDK 0.8.
+    "3lc-compute-plugin-sdk>=0.8.0.dev0",
 ]
 exporter = [
     "openpyxl>=3.1",

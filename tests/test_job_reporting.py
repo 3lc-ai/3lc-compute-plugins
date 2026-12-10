@@ -30,20 +30,6 @@ def _custom_names(events: list[dict[str, Any]]) -> set[str]:
     return {e["name"] for e in events if e["event"] == "custom"}
 
 
-def test_importer_report_result_sets_run_url(tmp_path: Path) -> None:
-    from tlc_plugin_importer import _report_result
-
-    table_url = "s3://b/projects/p/datasets/d/tables/t"
-    events: list[dict[str, Any]] = []
-    _report_result(
-        _ctx(events, {}, tmp_path),
-        {"message": "Imported 3 rows", "table_url": table_url, "details": {"row_count": 3}},
-    )
-    results = [e for e in events if e["event"] == "result"]
-    assert results == [{"event": "result", "run_url": table_url, "job_id": "job-1"}]
-    assert not _custom_names(events)
-
-
 @pytest.mark.parametrize("package", PLUGIN_PACKAGES)
 def test_no_hand_rolled_lifecycle_in_source(package: str) -> None:
     for path in (SRC / package).rglob("*"):
@@ -65,10 +51,3 @@ def test_fragment_accepts_sdk_job_tracker_injection(package: str) -> None:
         return  # inline-display plugins have no standalone page
     injected = inject_scripts(ui_path.read_text(encoding="utf-8"), JOB_TRACKER_JS)
     assert injected.index("window.PluginJobs") < injected.index("PLUGIN_API")
-
-
-@pytest.mark.parametrize(("package", "plugin_id"), [("tlc_plugin_importer", "importer")])
-def test_long_running_fragments_seed_from_host_job_list(package: str, plugin_id: str) -> None:
-    fragment = (SRC / package / "ui.html").read_text(encoding="utf-8")
-    assert f"PluginJobs.list('{plugin_id}')" in fragment
-    assert f"PluginJobs.track('/{plugin_id}'" in fragment

@@ -1,0 +1,204 @@
+{
+  "tools": [
+    {
+      "name": "import_dataset",
+      "title": "Import a dataset",
+      "description": "Import a dataset into a 3LC project as one table per split.\n\nFormats: yolo reads a dataset YAML (dataset_yaml) and makes a table for each of its train, val and test splits, or those named in splits; coco reads COCO annotations (annotations_file: one JSON file with its image_folder, or a folder of them, whose splits and image folders are found by name); folder reads a folder of images with one subfolder per class; unlabeled reads a folder of images and gives them empty annotations at weight 0; csv_detection reads a CSV with ImageId, class and bbox columns (bbox: x0 y0 x1 y1, each 0 to 1) and the folder of its images; csv is the Import page's CSV / Excel wizard and only runs from that page, which uploads the file. Paths are absolute, or bucket URLs, and must exist on the machine the import runs on. The images are not copied: the tables refer to them through a URL alias of the project. Several splits become the datasets <dataset_name>_<split>. The job reports the tables it made as `tables`.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "description": "What to read; see the formats above",
+            "enum": [
+              "yolo",
+              "coco",
+              "folder",
+              "unlabeled",
+              "csv_detection",
+              "csv"
+            ],
+            "type": "string"
+          },
+          "dataset_yaml": {
+            "default": "",
+            "description": "yolo: the dataset's YAML file",
+            "type": "string"
+          },
+          "annotations_file": {
+            "default": "",
+            "description": "coco: a COCO JSON file, or a folder of them",
+            "type": "string"
+          },
+          "image_folder": {
+            "default": "",
+            "description": "coco, csv_detection: the folder of the images; coco: empty takes the folder found beside the annotations",
+            "type": "string"
+          },
+          "folder_path": {
+            "default": "",
+            "description": "folder, unlabeled: the folder of images",
+            "type": "string"
+          },
+          "csv_path": {
+            "default": "",
+            "description": "csv_detection: the CSV file",
+            "type": "string"
+          },
+          "splits": {
+            "description": "yolo, coco: the splits to import; empty: every split found",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "annotation_type": {
+            "default": "",
+            "description": "coco, a folder holding several kinds of annotations (instances, captions): the kind to import; empty: instances, else the first found",
+            "type": "string"
+          },
+          "task": {
+            "default": "detection",
+            "description": "yolo: the kind of labels; coco: detection or segmentation",
+            "enum": [
+              "detection",
+              "segmentation",
+              "pose",
+              "obb"
+            ],
+            "type": "string"
+          },
+          "modality": {
+            "default": "classification",
+            "description": "unlabeled: the empty annotations each image gets",
+            "enum": [
+              "classification",
+              "detection",
+              "instance_segmentation"
+            ],
+            "type": "string"
+          },
+          "project": {
+            "default": "",
+            "description": "The project to import into; it is made when it does not exist",
+            "type": "string"
+          },
+          "dataset_name": {
+            "default": "",
+            "description": "The dataset to make; with several splits, the start of each dataset's name. Empty: the name of the source",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "table_name": {
+            "default": "",
+            "description": "The table's name in its dataset; empty: initial",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "description": "A description for the table",
+            "type": "string"
+          },
+          "alias_token": {
+            "default": "",
+            "description": "The URL alias the tables use for their images; empty: the project's",
+            "type": "string"
+          },
+          "alias_folder": {
+            "default": "",
+            "description": "The folder the alias points at; empty: the folder that holds the images",
+            "type": "string"
+          },
+          "alias_source_folder": {
+            "default": "",
+            "description": "The folder that holds the images as it was chosen, when the run reads a copy of it; empty: the folder the run reads",
+            "type": "string"
+          },
+          "session_id": {
+            "default": "",
+            "description": "csv: the uploaded file, as the Import page holds it",
+            "type": "string"
+          },
+          "mode": {
+            "default": "create_new",
+            "description": "csv: make a table, or add columns to table_url",
+            "enum": [
+              "create_new",
+              "extend_existing"
+            ],
+            "type": "string"
+          },
+          "selected_columns": {
+            "description": "csv: the columns to take, as the Import page lists them",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "table_url": {
+            "default": "",
+            "description": "csv, extend_existing: the table to add columns to",
+            "type": "string"
+          },
+          "output_table_name": {
+            "default": "",
+            "description": "csv, extend_existing: the new table's name",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "format"
+        ],
+        "type": "object"
+      },
+      "operation": {
+        "kind": "job"
+      },
+      "jobOutputs": {
+        "tables": {
+          "$defs": {
+            "ImportedTable": {
+              "description": "One table an import made.",
+              "properties": {
+                "split": {
+                  "description": "The split it holds (train, val, test or a file's name); empty without splits",
+                  "type": "string"
+                },
+                "dataset": {
+                  "description": "The dataset it is in",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "The table's name",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "The table's URL",
+                  "type": "string"
+                },
+                "rows": {
+                  "description": "Its rows",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "split",
+                "dataset",
+                "name",
+                "url",
+                "rows"
+              ],
+              "type": "object"
+            }
+          },
+          "items": {
+            "$ref": "#/$defs/ImportedTable"
+          },
+          "type": "array"
+        }
+      }
+    }
+  ]
+}

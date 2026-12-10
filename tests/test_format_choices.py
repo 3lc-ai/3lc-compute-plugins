@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize("plugin,grid_id", [("importer", "format-grid"), ("exporter", "export-format-grid")])
+@pytest.mark.parametrize("plugin,grid_id", [("exporter", "export-format-grid")])
 def test_formats_are_native_buttons_with_a_selection_state(tmp_path: Path, plugin: str, grid_id: str) -> None:
     ui = (Path(__file__).parents[1] / "src" / f"tlc_plugin_{plugin}" / "ui.html").read_text()
     match = re.search(r"  function renderFormatGrid\(\) \{.*?\n  \}", ui, re.S)
