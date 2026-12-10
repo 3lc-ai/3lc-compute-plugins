@@ -5,15 +5,11 @@
 from __future__ import annotations
 
 import importlib
+import tomllib
 from pathlib import Path
 from typing import Any
 
 import pytest
-
-try:
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib  # type: ignore[no-redef]
 
 #: The importer tests' stand-in for ``tlc`` (the ``fake_tlc`` fixture), for every test file.
 pytest_plugins = ["_importer_data"]
