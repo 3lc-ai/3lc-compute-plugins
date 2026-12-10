@@ -11,7 +11,14 @@ from tlc_plugin_sdk import ComputePlugin
 
 from tlc_plugin_importer import csv_wizard
 from tlc_plugin_importer import routes as _routes
-from tlc_plugin_importer.plan import plan_import, refuse_missing_sources, register_alias, unregister_primary_alias
+from tlc_plugin_importer.formats import machine_name
+from tlc_plugin_importer.plan import (
+    listed_here,
+    plan_import,
+    refuse_missing_sources,
+    register_alias,
+    unregister_primary_alias,
+)
 from tlc_plugin_importer.request import ImportRequest
 
 if TYPE_CHECKING:
@@ -38,7 +45,13 @@ class ImportPlugin(ComputePlugin):
         return self._ui_cache
 
     def check(self, request: ImportRequest) -> dict[str, Any]:
-        """What an import would make, or why it can't be made: its datasets, and the splits and classes found."""
+        """What an import would make, or why it can't be made: its datasets, and the splits and classes found.
+
+        A YOLO YAML or COCO annotations that are not on this machine may be on the node the import runs on: the
+        answer then only says so, and the job reads them there.
+        """
+        if not listed_here(request):
+            return {"not found on": machine_name()}
         return plan_import(request).facts()
 
     def prepare_job(self, ctx: JobContext) -> None:

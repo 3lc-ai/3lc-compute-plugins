@@ -16,6 +16,7 @@ from tlc_plugin_sdk.lint import lint_plugin
 from tlc_plugin_sdk.page_harness import PluginPage, open_page
 
 import tlc_plugin_importer as imp
+from tlc_plugin_importer.formats import machine_name
 from tlc_plugin_importer.request import COCO_TASKS, REQUIRED_SOURCES
 
 PLUGIN_DIR = Path(imp.__file__).parent
@@ -163,10 +164,26 @@ def test_yolo_waits_for_a_yaml_it_can_read_and_a_ticked_split(page: PluginPage, 
     yaml = yolo_dataset(data)
     _choose(page, "yolo")
     page.set("#importer-project", "Pets")
+    # A YAML that is not on the Compute Service's machine can only be read by a node the import runs on.
     page.set("#importer-dataset-yaml", str(data / "missing.yaml"))
-    page.frame.wait_for_function("() => /can't be read/.test(document.querySelector('[data-start-why]').textContent)")
-    assert page.start_button()[2].startswith("Dataset YAML: The file can't be read as a YOLO dataset YAML on ")
-    assert page.start_button()[2].endswith(": choose a YAML file that exists there")
+    _why(
+        page,
+        f"Dataset YAML was not found on {machine_name()}: choose a path that exists there, "
+        "or set Run on to the node that holds it, to enable Import.",
+    )
+    assert page.start_button()[0]
+    assert _text(page, ".form-group:has(> #importer-splits)") == [
+        "Splits to Import",
+        "The splits are read where the import runs: every split is imported.",
+    ]
+    broken = data / "broken.yaml"
+    broken.write_text("[1, 2", encoding="utf-8")
+    page.set("#importer-dataset-yaml", str(broken))
+    _why(
+        page,
+        f"Dataset YAML: The file can't be read as a YOLO dataset YAML on {machine_name()}: "
+        "choose a YAML file that exists there",
+    )
     assert _text(page, "#importer-splits-boxes") == []
     page.set("#importer-dataset-yaml", str(yaml))
     page.frame.wait_for_selector(".importer-split")
@@ -182,6 +199,7 @@ def test_coco_lists_a_folders_splits_and_starts_one_job(page: PluginPage, data: 
     annotations = coco_dataset(data)
     _choose(page, "coco")
     assert page.frame.is_visible("#importer-image-folder")
+    page.set("#importer-image-folder", str(data / "elsewhere"))
     page.set("#importer-annotations-file", str(annotations))
     page.frame.wait_for_selector(".importer-split")
     assert _text(page, ".form-group:has(> #importer-splits)") == [
@@ -193,8 +211,10 @@ def test_coco_lists_a_folders_splits_and_starts_one_job(page: PluginPage, data: 
         "instances_val2017.json → images/val2017",
     ]
     assert page.frame.inner_text("#importer-makes") == "Makes the datasets pets_train, pets_val."
-    # Each split brings its own images folder, so the field is hidden; one kind of annotations is no choice.
+    # Each split brings its own images folder, so the field is hidden and emptied; one kind of annotations is
+    # no choice.
     assert not page.frame.is_visible("#importer-image-folder")
+    assert page.frame.input_value("#importer-image-folder") == ""
     assert not page.frame.is_visible("#importer-annotation-type-choice")
     page.set("#importer-project", "Pets")
     # The alias covers the dataset's root, above every split's images, also after the project is typed.
@@ -235,6 +255,37 @@ def test_coco_offers_the_kinds_of_annotations_a_folder_holds(page: PluginPage, d
     assert _text(page, "#importer-splits-boxes") == ["Val"]
     body = _body("coco", annotations_file=str(annotations), annotation_type="captions", splits="val", **_alias(data))
     assert _import(page) == body
+
+
+def test_coco_asks_for_the_images_folder_of_files_that_bring_none(page: PluginPage, data: Path) -> None:
+    coco_file(data / "bare" / "instances_val2017.json", ["val0.jpg"])
+    _choose(page, "coco")
+    page.set("#importer-annotations-file", str(data / "bare"))
+    # What the check refuses is said before the project is asked for.
+    _why(page, "Images Folder: Give the folder of the images: none was found beside instances_val2017.json")
+    assert page.frame.is_visible("#importer-image-folder")
+    page.set("#importer-image-folder", str(data / "images"))
+    _why(page, "Fill in Project Name to enable Import.")
+    page.set("#importer-project", "Pets")
+    body = _import(page)
+    assert (body["annotations_file"], body["image_folder"]) == (str(data / "bare"), str(data / "images"))
+
+
+def test_coco_drops_a_kind_of_annotations_the_folder_no_longer_holds(page: PluginPage, data: Path) -> None:
+    annotations = coco_dataset(data)
+    captions = annotations / "captions_val2017.json"
+    coco_file(captions, ["val0.jpg", "val1.jpg"])
+    _choose(page, "coco")
+    page.set("#importer-project", "Pets")
+    page.set("#importer-annotations-file", str(annotations))
+    page.frame.wait_for_selector(".importer-split")
+    page.frame.select_option("#importer-annotation-type-choice", "captions")
+    page.frame.wait_for_function("() => document.querySelectorAll('.importer-split').length === 1")
+    captions.unlink()
+    page.set("#importer-description", "Pets")
+    page.frame.wait_for_function("() => document.querySelectorAll('.importer-split').length === 2")
+    body = _import(page)
+    assert (body["annotation_type"], body["splits"]) == ("", "train\nval")
 
 
 def test_coco_says_what_a_path_without_annotations_needs(page: PluginPage, data: Path) -> None:

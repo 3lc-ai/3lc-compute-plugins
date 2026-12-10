@@ -405,14 +405,15 @@
 
   // The source whose splits the check lists, per format, and what the panel says before it has listed them.
   var LISTED = {
-    yolo: {field: byId('importer-dataset-yaml'), none: 'Enter a YAML path above to auto-detect splits.',
+    yolo: {field: byId('importer-dataset-yaml'), label: 'Dataset YAML', none: 'Enter a YAML path above to auto-detect splits.',
            reading: 'Reading the YAML…'},
-    coco: {field: byId('importer-annotations-file'), none: 'Enter an annotations path above to auto-detect splits.',
+    coco: {field: byId('importer-annotations-file'), label: 'Annotations Path', none: 'Enter an annotations path above to auto-detect splits.',
            reading: 'Reading the annotations…'},
   };
   // What the check last found (its facts), as drawn; and the source it was drawn for.
   var found = {};
   var drawn = null;
+  var refused = false;
 
   // ── What the form was filled in for ────────────────────
   function listedPath() {
@@ -507,8 +508,8 @@
     each(form.querySelectorAll('[data-modes]'), function(el) {
       var on = el.getAttribute('data-modes').split(' ').indexOf(format) >= 0;
       if (el.tagName === 'OPTION') { el.hidden = el.disabled = !on; return; }
-      // Each split of several brings its own images folder; one kind of annotations is no choice.
-      if (el.id === 'importer-image-folder-group' && format === 'coco' && (found.datasets || []).length > 1) on = false;
+      // A COCO folder whose files each bring their images takes no folder; one kind of annotations is no choice.
+      if (el.id === 'importer-image-folder-group' && format === 'coco' && found['takes an images folder'] === false) on = false;
       if (el.id === 'importer-annotation-type-group' && typeChoice.options.length < 2) on = false;
       el.style.display = on ? '' : 'none';
     });
@@ -533,7 +534,15 @@
 
   // ── What waits on something no field requires ──────────
   function gate() {
-    projectField.setCustomValidity(projectField.value.trim() ? '' : 'Fill in Project Name to enable Import.');
+    var listed = LISTED[formatField.value];
+    each(sources, function(field) { field.setCustomValidity(''); });
+    // A source that is not on the Compute Service's machine can only be read by a node the import runs on.
+    if (listed && found['not found on'] && (API.getRunTarget() || {}).target !== 'node') {
+      listed.field.setCustomValidity(listed.label + ' was not found on ' + found['not found on']
+        + ': choose a path that exists there, or set Run on to the node that holds it, to enable Import.');
+    }
+    // What the check refuses is said before the project is asked for.
+    projectField.setCustomValidity(projectField.value.trim() || refused ? '' : 'Fill in Project Name to enable Import.');
     var none = splitBoxes.children.length > 0 && splitsFor.value === splitsKey() && !splitsField.value.trim();
     splitsField.setCustomValidity(none ? 'Tick at least one split to enable Import.' : '');
     // A cloud project whose alias would point at a local disk (the alias card says more).
@@ -545,6 +554,7 @@
   // another source goes.
   function follow(event) {
     var target = event && event.target;
+    if (target && wizard.contains(target)) return;
     if (target && target.classList && target.classList.contains('importer-split')) {
       var ticked = [];
       each(splitBoxes.querySelectorAll('.importer-split'), function(box) { if (box.checked) ticked.push(box.value); });
@@ -571,8 +581,19 @@
 
   // The form takes what was found for its source: every split ticked, and the folder its alias covers.
   function applyFound(facts) {
-    var changed = false, root = facts['alias root'];
-    if (LISTED[formatField.value] && splitsFor.value !== splitsKey()) {
+    var changed = false, root = facts['alias root'], types = facts['annotation types'];
+    // A folder the import does not take, and a kind of annotations the source does not hold, are not sent.
+    if (formatField.value === 'coco' && facts['takes an images folder'] === false && imageFolder.value) {
+      imageFolder.value = '';
+      changed = true;
+    }
+    if (types && annotationType.value && !(annotationType.value in types)) {
+      // The splits ticked were that kind's: the next answer lists the splits of the kind imported instead.
+      annotationType.value = '';
+      splitsField.value = '';
+      splitsFor.value = '';
+      changed = true;
+    } else if (LISTED[formatField.value] && splitsFor.value !== splitsKey()) {
       splitsFor.value = splitsKey();
       if (boxed(facts)) { splitsField.value = facts.splits.join('\n'); changed = true; }
     }
@@ -601,6 +622,7 @@
       splitBoxes.appendChild(label);
     });
     byId('importer-splits-help').textContent = tick ? 'Each checked split will be imported as a separate dataset.'
+      : found['not found on'] ? 'The splits are read where the import runs: every split is imported.'
       : facts ? '' : listedPath() ? listed.reading : listed.none;
 
     var about = [];
@@ -649,9 +671,11 @@
   // The check's verdict: null while it is asked, or can't be. What was found stays drawn through an edit
   // that leaves the sources alone; a refusal draws the facts it carries.
   function draw(verdict) {
-    if (!verdict && drawn === drawnKey()) return;
+    if (!verdict) refused = false;
+    if (!verdict && drawn === drawnKey()) { gate(); return; }
     var facts = verdict ? (verdict.facts || {}) : null;
     drawn = verdict ? drawnKey() : null;
+    refused = !!verdict && verdict.ok === false;
     if (facts) applyFound(facts);
     drawFound(facts);
     gate();
@@ -663,7 +687,6 @@
 
   var csvSession = byId('importer-csv-session');
   var csvMode = byId('importer-csv-mode');
-  var csvChosen = byId('importer-csv-columns');
   var _csvColumns = [];
   var _csvPreview = [];
   var _csvHeaders = [];
@@ -727,8 +750,7 @@
     var label = ' to enable Import.';
     if (_csvImporting) return 'Wait for the import to finish' + label;
     // The uploaded file is held by the worker on this computer, where /csv/parse ran; a GPU node never sees it.
-    var runTarget = typeof API.getRunTarget === 'function' ? API.getRunTarget() : null;
-    if (runTarget && runTarget.target === 'node') {
+    if ((API.getRunTarget() || {}).target === 'node') {
       return 'Set Run on to this computer' + label.slice(0, -1) + ': a CSV import runs where the file was uploaded.';
     }
     if (!csvSession.value) return 'Upload a file (step 1)' + label;
@@ -756,7 +778,6 @@
   // under it; Select All and Deselect All, disabled while they would change nothing, say so in theirs.
   function _csvGate() {
     var ticked = _csvTicked().length;
-    csvChosen.value = JSON.stringify(_csvSelectedColumns());
     _csvSetGate('importer-csv-next-2', 'importer-csv-next-2-why',
       ticked ? '' : 'Tick at least one column to enable Next: Output & Execute.');
     _csvSetGate('importer-csv-sel-all', null, !_csvColumns.length ? 'Nothing to select: no column is listed.'
@@ -809,7 +830,7 @@
     .then(function(r) { return r.json(); })
     .then(function(result) {
       if (result.error) {
-        info.textContent = 'Error: ' + result.error;
+        info.textContent = result.error;
         return;
       }
       csvSession.value = result.session_id;
@@ -822,8 +843,9 @@
       csvRenderPreview();
       byId('importer-csv-preview-area').style.display = '';
     })
-    .catch(function(err) {
-      info.textContent = 'Upload failed: ' + err;
+    .catch(function(error) {
+      console.error('[Import] The upload failed:', error);
+      info.textContent = 'The upload failed: try again.';
     });
   }
 
@@ -1003,6 +1025,7 @@
 
     // The alias settings, when a column holds image URLs.
     var aliasArea = byId('importer-csv-alias-area');
+    if (hasImageCol && aliasArea.firstChild) return;
     if (hasImageCol) {
       aliasArea.innerHTML = _tlcAliasSettingsHtml('importer-csv', byId('importer-csv-project').value.trim(), '');
       each(aliasArea.querySelectorAll('input'), function(field) { field.setAttribute('autocomplete', 'off'); });
@@ -1049,7 +1072,7 @@
       format: 'csv',
       session_id: csvSession.value,
       mode: csvMode.value,
-      selected_columns: JSON.parse(csvChosen.value),
+      selected_columns: _csvSelectedColumns(),
     };
     if (body.mode === 'create_new') {
       body.project_name = byId('importer-csv-project').value.trim();
@@ -1068,6 +1091,8 @@
     }
 
     function ended(result) {
+      // The worker hands its upload to the job: another import needs the file again.
+      csvSession.value = '';
       _csvImporting = false;
       btn.textContent = 'Import';
       _csvGate();
@@ -1102,18 +1127,16 @@
     card.addEventListener('click', function() { chooseFormat(card.getAttribute('data-format')); });
   });
 
-  // The project the page was opened in, and a format a link names.
+  // The project the page was opened in.
   projectField.value = (API.context && API.context.projectName) || params.get('project') || '';
-  each(cards, function(card) {
-    if (card.getAttribute('data-format') === params.get('format')) formatField.value = params.get('format');
-  });
 
   // Before the runtime's own listeners, which read the form on the same events.
   document.addEventListener('input', follow, true);
   document.addEventListener('change', follow, true);
   wizard.addEventListener('input', _csvGate);
   wizard.addEventListener('change', _csvGate);
-  var stopRunTarget = typeof API.onRunTargetChange === 'function' ? API.onRunTargetChange(_csvGate) : null;
+  // Where the import runs decides the wizard's gate, and whether a source the host lacks can be read.
+  var stopRunTarget = API.onRunTargetChange(function() { _csvGate(); fire(formatField); });
   API.lifecycle.onDispose(function() {
     document.removeEventListener('input', follow, true);
     document.removeEventListener('change', follow, true);

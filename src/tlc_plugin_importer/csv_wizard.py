@@ -10,7 +10,9 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from tlc_plugin_importer.formats import machine_name
+from tlc_plugin_sdk import JobFailed
+
+from tlc_plugin_importer.formats import Target, failure_sentence, machine_name
 
 if TYPE_CHECKING:
     from tlc_plugin_sdk.job_context import JobContext
@@ -359,14 +361,22 @@ def run_csv_import(ctx: JobContext, project: str) -> None:
     if not request.selected_columns:
         ctx.fail("No columns selected: tick at least one column")
     ctx.progress(percent=-1, label="Importing CSV…", timing={"step_label": "import"})
-    if request.mode == "extend_existing":
-        if not request.table_url:
-            ctx.fail("Give the table to add the columns to")
-        made = _make_extended(request, upload)
-    else:
-        if not project or not request.dataset_name:
-            ctx.fail("Project name and dataset name are required.")
-        made = _make_new(ctx, request, upload, project, request.dataset_name)
+    if request.mode == "extend_existing" and not request.table_url:
+        ctx.fail("Give the table to add the columns to")
+    if request.mode == "create_new" and not (project and request.dataset_name):
+        ctx.fail("Project name and dataset name are required.")
+    try:
+        if request.mode == "extend_existing":
+            made = _make_extended(request, upload)
+        else:
+            made = _make_new(ctx, request, upload, project, request.dataset_name)
+    except JobFailed:
+        raise
+    except Exception as error:
+        logger.exception("The CSV / Excel import of %s failed", upload["filename"])
+        table = request.output_table_name or request.table_name or "initial"
+        target = Target(project, request.dataset_name, table, request.description, None)
+        ctx.fail(failure_sentence(error, target, request.table_url or upload["filename"]))
     _parsed_csv_files.pop(request.session_id, None)
     table = ImportedTable(
         split="", dataset=made["dataset"], name=made["table"], url=made["table_url"], rows=made["rows"]

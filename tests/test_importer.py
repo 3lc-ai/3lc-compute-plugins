@@ -15,8 +15,9 @@ from tlc_plugin_sdk.harness import PluginHarness
 from tlc_plugin_sdk.request import RequestProblems, validate_request
 
 import tlc_plugin_importer as imp
-from tlc_plugin_importer.plan import plan_import
-from tlc_plugin_importer.request import ImportRequest
+from tlc_plugin_importer.formats import machine_name
+from tlc_plugin_importer.plan import SOURCE_LABELS, plan_import
+from tlc_plugin_importer.request import REQUIRED_SOURCES, ImportRequest
 
 PLUGIN_DIR = Path(imp.__file__).parent
 
@@ -120,7 +121,13 @@ def test_the_title_names_the_dataset_the_format_and_the_splits() -> None:
         "cats · YOLO · train, val"
     )
     assert _request(format="folder", folder_path="/data/pets").title() == "pets · Image folder"
-    assert _request(format="csv", output_table_name="extended").title() == "extended · CSV / Excel"
+    wizard = _request(format="csv", session_id="abc", output_table_name="extended")
+    assert wizard.title() == "extended · CSV / Excel"
+
+
+def test_the_wizards_import_needs_the_file_its_page_uploaded() -> None:
+    with pytest.raises(ValueError, match="A CSV / Excel import runs only from the Import page"):
+        _request(format="csv", project="Pets", dataset_name="pets")
 
 
 def test_the_wizards_own_values_are_not_reported_with_the_job() -> None:
@@ -206,6 +213,7 @@ def test_a_coco_folder_makes_a_dataset_for_every_split_with_its_own_images(data:
         "annotation type": "instances",
         "splits": ["train", "val"],
         "files": ["instances_train2017.json → images/train2017", "instances_val2017.json → images/val2017"],
+        "takes an images folder": False,
     }
     chosen = plan_import(_request(format="coco", annotations_file=str(annotations), splits=["val"]))
     assert [item.dataset for item in chosen.items] == ["pets_val"]
@@ -284,6 +292,45 @@ def test_a_folder_or_a_csv_names_its_dataset_and_is_not_read_by_the_check(data: 
 
 def test_the_wizards_import_has_no_plan() -> None:
     assert imp.ImportPlugin().check(_request(format="csv", session_id="abc")) == {}
+
+
+@pytest.mark.parametrize(("format_name", "field"), [("yolo", "dataset_yaml"), ("coco", "annotations_file")])
+def test_the_check_only_says_so_when_the_listed_source_is_not_on_its_machine(
+    data: Path, format_name: str, field: str
+) -> None:
+    """The check runs on the Compute Service's host; a node the import runs on may hold the source."""
+    request = _request(format=format_name, **{field: str(data / "nowhere")})
+    assert imp.ImportPlugin().check(request) == {"not found on": machine_name()}
+
+
+def test_the_check_refuses_a_listed_source_that_is_there_and_cannot_be_read(data: Path) -> None:
+    data.mkdir(parents=True)
+    broken = data / "broken.yaml"
+    broken.write_text("[1, 2", encoding="utf-8")
+    with pytest.raises(RequestProblems) as refused:
+        imp.ImportPlugin().check(_request(format="yolo", dataset_yaml=str(broken)))
+    (problem,) = refused.value.problems
+    assert problem["field"] == "dataset_yaml"
+    assert problem["message"].startswith("The file can't be read as a YOLO dataset YAML on ")
+
+
+def test_a_coco_file_or_a_folder_whose_files_bring_no_images_takes_an_images_folder(data: Path) -> None:
+    annotations = coco_dataset(data)
+    one = plan_import(_request(format="coco", annotations_file=str(annotations / "instances_val2017.json")))
+    assert one.facts()["takes an images folder"] is True
+    bare = data / "lone" / "annotations"  # no images folder beside it
+    coco_file(bare / "instances_val2017.json", ["val0.jpg"])
+    refusal = _refusal(format="coco", annotations_file=str(bare))
+    (problem,) = refusal.problems
+    assert problem["field"] == "image_folder"
+    assert problem["message"] == "Give the folder of the images: none was found beside instances_val2017.json"
+    assert refusal.facts["takes an images folder"] is True
+    given = plan_import(_request(format="coco", annotations_file=str(bare), image_folder=str(data / "images")))
+    assert [item.make.keywords["image_folder"] for item in given.items] == [str(data / "images")]  # type: ignore[attr-defined]
+
+
+def test_the_sources_a_format_requires_each_have_a_label() -> None:
+    assert {name for names in REQUIRED_SOURCES.values() for name in names} | {"image_folder"} == set(SOURCE_LABELS)
 
 
 # ── The job ─────────────────────────────────────────────────────────────

@@ -36,9 +36,10 @@ def get_route_handlers() -> list[BaseRouteHandler]:
 
         try:
             result = _parse_csv_file(file_bytes, filename)
-        except Exception as exc:
+        except Exception:
             logger.exception("Failed to parse uploaded file: %s", filename)
-            return {"error": str(exc), "columns": [], "preview": [], "total_rows": 0}
+            error = "The file can't be read as CSV or Excel: save it as a UTF-8 .csv or an .xlsx and upload it again"
+            return {"error": error, "columns": [], "preview": [], "total_rows": 0}
 
         # Store for later execution
         import uuid

@@ -55,7 +55,7 @@ def _summary(events: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _body(format_name: str, **fields: Any) -> dict[str, Any]:
-    """A run body as the page sends it: the format's fields, the names, and the alias card's values."""
+    """A run body as a released page sends it: the format's fields, the names, and the alias card's values."""
     return {
         "format": format_name,
         "project_name": "Pets",
@@ -390,6 +390,40 @@ def test_a_csv_import_without_its_upload_says_where_the_file_is(fake_tlc: FakeTl
     message = _error({"format": "csv", "session_id": "gone", "selected_columns": [_column(0, "a", "string")]})
     assert message.startswith("The uploaded file is not held by the importer on ")
     assert "cannot run on a GPU node" in message
+
+
+def test_a_csv_import_whose_write_fails_says_what_to_do(fake_tlc: FakeTlc, monkeypatch: pytest.MonkeyPatch) -> None:
+    session = _upload(monkeypatch, "a\n1\n")
+    fake_tlc.fail = FileExistsError("tables/initial")
+    message = _error({
+        "format": "csv",
+        "session_id": session,
+        "selected_columns": [_column(0, "a", "int")],
+        "project_name": "Pets",
+        "dataset_name": "pets",
+    })
+    assert message == (
+        "The table 'pets/initial' may already exist from an earlier import. "
+        "Try changing the dataset name or table name, or delete the existing table first."
+    )
+
+
+def test_an_upload_that_is_no_table_says_how_to_save_it() -> None:
+    boundary = "pets-boundary"
+    content = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="data"; filename="pets.xlsx"\r\n'
+        f"Content-Type: application/octet-stream\r\n\r\nnot a workbook\r\n--{boundary}--\r\n"
+    ).encode()
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness:
+        response = harness.call(
+            "POST",
+            "/csv/parse",
+            content=content,
+            headers={"content-type": f"multipart/form-data; boundary={boundary}"},
+        )
+    assert response.json()["error"] == (
+        "The file can't be read as CSV or Excel: save it as a UTF-8 .csv or an .xlsx and upload it again"
+    )
 
 
 def test_a_csv_import_without_columns_fails(fake_tlc: FakeTlc, monkeypatch: pytest.MonkeyPatch) -> None:

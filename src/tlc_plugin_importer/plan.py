@@ -35,6 +35,8 @@ SOURCE_LABELS = {
     "folder_path": "Folder Path",
     "csv_path": "CSV File",
 }
+#: The source the check lists the splits of, per format that has splits.
+_LISTED = {"yolo": "dataset_yaml", "coco": "annotations_file"}
 _COCO_LAYOUTS = (
     "choose a .json file, a folder of .json files (like instances_train2017.json), or a folder whose train, val "
     "or test subfolders each hold _annotations.coco.json"
@@ -154,11 +156,21 @@ def plan_import(request: ImportRequest) -> Plan:
     return _PLANNERS[request.format](request)
 
 
-def _named(request: ImportRequest, name: str) -> str:
+def listed_here(request: ImportRequest) -> bool:
+    """Whether the source whose splits are listed (a YOLO YAML, COCO annotations) is on this machine.
+
+    The check runs on the Compute Service's host and the job where the import runs: a source on a node's own
+    disk is not here, and is read by the job.
+    """
+    source = getattr(request, _LISTED.get(request.format, ""), "")
+    return not source or pu.is_file(source) or pu.is_folder(source)
+
+
+def _named(name: str) -> str:
     if not name:
         msg = "Give the dataset a name: the source has none to suggest"
         raise RequestProblems.one(msg, "dataset_name")
-    return request.dataset_name or name
+    return name
 
 
 def _chosen(request: ImportRequest, found: list[str], facts: dict[str, Any]) -> list[str]:
@@ -192,7 +204,7 @@ def _plan_yolo(request: ImportRequest) -> Plan:
         msg = "The YAML lists no train, val or test split: choose one that does"
         raise RequestProblems.one(msg, "dataset_yaml", facts=found)
     splits = _chosen(request, list(yolo.images), found)
-    name = _named(request, name)
+    name = _named(name)
     as_given = request.names_as_given and bool(request.dataset_name) and len(splits) == 1
     items = [
         Item(
@@ -239,13 +251,15 @@ def _plan_coco(request: ImportRequest) -> Plan:
     ]
     if scan["single"]:
         found["images folder"] = scan["images_hint"]
+    # One file's images are in the folder given, else the one found beside it; each file of a folder brings its
+    # own, and the folder given serves those that bring none.
+    found["takes an images folder"] = scan["single"] or not all(entry["images_hint"] for entry in entries)
     chosen = _chosen(request, keys, found)
-    name = _named(request, request.dataset_name or scan["name"])
+    name = _named(request.dataset_name or scan["name"])
     items = []
     for key, entry in zip(keys, entries):
         if key not in chosen:
             continue
-        # One file: the folder given, else the one found beside it. A folder of files: each file's own.
         hint, given = entry["images_hint"], request.image_folder
         images = (given or hint) if scan["single"] else (hint or given)
         if not images:
@@ -271,7 +285,7 @@ def _plan_coco(request: ImportRequest) -> Plan:
 
 def _plan_folder(request: ImportRequest) -> Plan:
     folder = request.folder_path
-    name = _named(request, pu.name_of(folder))
+    name = _named(request.dataset_name or pu.name_of(folder))
     if request.format == "unlabeled":
         make = partial(formats.make_unlabeled, folder=folder, modality=request.modality)
     else:
@@ -280,7 +294,7 @@ def _plan_folder(request: ImportRequest) -> Plan:
 
 
 def _plan_csv_detection(request: ImportRequest) -> Plan:
-    name = _named(request, pu.stem_of(request.csv_path))
+    name = _named(request.dataset_name or pu.stem_of(request.csv_path))
     make = partial(formats.make_csv_detection, csv_path=request.csv_path, image_folder=request.image_folder)
     return Plan(request, [Item("", name, request.csv_path, make)], name, request.image_folder)
 
@@ -305,7 +319,7 @@ def refuse_missing_sources(request: ImportRequest) -> None:
         JobFailed: A source names a file or folder that does not exist, or cannot be read, here.
 
     """
-    for name in (*REQUIRED_SOURCES[request.format], "image_folder"):
+    for name in dict.fromkeys((*REQUIRED_SOURCES[request.format], *(["image_folder"] * (request.format == "coco")))):
         value = getattr(request, name)
         if value and not (pu.is_file(value) or pu.is_folder(value)):
             msg = (
@@ -331,19 +345,19 @@ def register_alias(ctx: JobContext, request: ImportRequest, project: str, read_f
             folder above the picked one.
 
     """
-    if request.alias_off or not (request.alias_folder or read_folder):
+    if request.alias_off:
         return None
     from tlc_plugin_sdk.shared import aliases
 
     token = request.alias_token or aliases.default_alias_token(project)
     source = request.alias_source_folder or read_folder
-    folder = request.alias_folder or source or read_folder
-    if source and read_folder and source != read_folder:
+    folder = request.alias_folder or source
+    if source != read_folder:
         ctx.log(f"Reading the data from {read_folder}; <{token}> keeps pointing at {folder}.")
     result = aliases.register_source_alias(
         project,
-        read_folder or folder,
-        source_folder=source or folder,
+        read_folder,
+        source_folder=source,
         alias_folder=folder,
         alias_token=token,
         root_url=ctx.project_root_url or None,

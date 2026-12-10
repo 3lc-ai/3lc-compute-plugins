@@ -164,6 +164,12 @@ class ImportRequest(RunRequest):
         for field, sentence in REQUIRED_SOURCES[self.format].items():
             if not getattr(self, field):
                 raise ValueError(sentence)
+        if self.format == "csv" and not self.session_id:
+            msg = (
+                "A CSV / Excel import runs only from the Import page, whose wizard uploads the file: choose "
+                "another format (csv_detection reads a CSV of boxes from a path)"
+            )
+            raise ValueError(msg)
         if self.format == "coco" and self.task not in COCO_TASKS:
             msg = "A COCO import reads detection or segmentation labels: choose one of them (task)"
             raise ValueError(msg)

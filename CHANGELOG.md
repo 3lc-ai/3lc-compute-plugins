@@ -188,6 +188,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   import makes ("Makes the datasets pets_train, pets_val."). The dataset name may be left empty: it is the
   source's, shown in the field. The routes the page asked before (`/formats`, `/parse-yolo`,
   `/parse-coco`) and its `/execute` are gone.
+- **A YOLO YAML or COCO annotations on a node's own disk.** Import's check reads the source on the Compute
+  Service's machine. For a path that is not there, the page says so and waits until Run on names a node;
+  the import then reads the source on that node and imports every split.
 - **Import's jobs are listed under the form** (`<tlc-job-list>`): the ones under way and the last that
   ended, whoever started them, each with its progress, what it made, Open (the first table) and Stop.
   Import is ready again as soon as a job is started. The page's own result box, with a pair of Open links
@@ -196,7 +199,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Import stays as it was while you are elsewhere in the Hub.** Import asks to be kept (`[ui] capabilities
   = ["keep"]`): the format, its sources, the ticked splits and the alias are there when you come back, also
   after a reload; Reset in its heading starts it over. The CSV / Excel wizard starts over each time: its
-  uploaded file is held by the worker.
+  uploaded file is held by the worker, and after an import it asks for the file again. A CSV / Excel
+  import (`format: "csv"`) runs only from the wizard, whose upload it needs: the tool refuses it.
 - **Import needs Compute Service 1.3 and Hub 1.3** (`min_service_version`, `min_frontend_version`), which
   serve the check, the start button and the job list.
 
