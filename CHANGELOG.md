@@ -12,7 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Split's, Merge's and Image Metrics' pages keep their height while the form is edited. The line of what
   the job would make (Split's under the seed) emptied at each edit, a slider step or a keystroke, and came
-  back a moment later, so everything below it moved.
+  back a moment later, so everything below it moved. Split's row counts beside the sliders keep their room
+  too, also when a count runs to two lines, and Split keeps both through a refusal on the way ("10, 10"
+  while typing "10, 100"). A weight sweep's line names its first and last revision, so it stays one line.
 
 - A COCO import of several splits keeps every split's images. The URL alias followed the first split's images
   folder once the project name was typed after the annotations path, so the other splits' tables pointed
@@ -82,12 +84,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Export's Select all and Deselect all** are disabled until the table's columns are listed, and
   while they would change nothing ("Nothing to deselect: no column is ticked."), saying so in their
   tooltips.
-- **Merge Tables says what it waits for.** It was already disabled until two distinct tables with the
-  same columns were chosen; the line under it and its tooltip now say which ("Choose Table B to enable
-  Merge Tables.", "Choose tables with the same columns to enable Merge Tables.", or to wait while the
-  columns are compared or the merge runs).
-- **Split Table is disabled until a table is chosen**, and while a split runs, saying why on the line
-  under it and in its tooltip, instead of answering a click with "Select a table to split."
+- **Merge Tables says what it waits for.** It is disabled until two or more tables are listed whose
+  columns match, and the line under it and its tooltip say what is missing ("Add two or more tables to
+  enable Merge Tables.", "Tables: Choose tables with the same columns. These are not in every table: …").
+- **Split Table is disabled until a table is chosen, and while Split refuses the form**, saying why on the
+  line under it and in its tooltip ("Choose a table to enable Split Table.", "Rows to Keep: Give a number
+  of rows"), instead of answering a click with "Select a table to split."
 - **Compute Metrics says what it waits for.** It stays disabled until a table is added and a metric is
   selected, and while a listed table can't be measured; the line under it and its tooltip name the first
   ("Add a table to enable Compute Metrics.", "Metrics: Select at least one metric"), also after a preset
@@ -223,7 +225,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   worker checks them before the split runs: a refused field fails the job with Split's sentence, and nothing
   is written. The `split` MCP tool (`mcp-tools.json`, written from the model) takes the same arguments. As
   the fields change, the page asks Split what the split would make (`PLUGIN_API.state.check`), the rows each
-  part gets (and its groups), or why it can't be made, which Split Table then says. An empty seed is 42.
+  part gets (and its groups), or why it can't be made, which Split Table then says, led by the field it is
+  about ("Counts: Give different numbers, each 1 or more"). A value left in a field the chosen mode doesn't
+  use is ignored, on the page and by the tool. An empty seed is 42.
   Split now needs Compute Service 1.3.0 (`min_service_version`).
 - **Split has five modes in one field.** `random` shuffles the rows and cuts them by the percentages;
   `stratified` keeps each class's share in every part (the table needs a categorical label column; rows
@@ -234,7 +238,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at 0, each inside the larger ones. The weight modes change sample weights only; a table without a weight
   column gets one, every row at 1 before the edits. The parts take their share rounded down and the rows
   left over go to the largest remainders: 105 rows at 70/20/10 are 74/21/10. A moved slider keeps its value
-  while the other two give way within their ranges, so the three always add up to 100.
+  while the other two give way within their ranges, so the three always add up to 100. An empty Table Name
+  shows the name a weight mode gives (`weighted_subset_40`, or the start of a sweep's names,
+  `binary_selection`).
 - **Split lists its jobs under the form.** As the Queue does: the splits under way, then the last five that
   ended, each with its progress (the table being made), what it made, Open (the project's tables) and Stop. Details on a
   split's card shows the request it runs with, and once it has ended what it made and found: the source
@@ -242,7 +248,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   elsewhere (another tab, someone else on the same Compute Service) and stays current, so a
   split that ended while the page was closed is there when it opens. Split Table starts a split and is ready
   for the next one; each is named after its table and what it makes (`cats/initial · 70/20/10`,
-  `cats/initial · keep 500`). The result box and the progress bar under the button are gone. Split now needs
+  `cats/initial · keep 500`). A split stopped or failed between two tables keeps those it made, has Open,
+  and says which ("Made 1 of 3 tables: train (74 rows). The split was stopped."); a table that can't be
+  written fails the split with "val could not be written: try again, …". The result box and the progress bar
+  under the button are gone. Split now needs
   Hub 1.3.0 (`min_frontend_version`), and plugin SDK 0.8 in its environment (`RunRequest`, `ctx.request` and
   `ctx.output`, the `splitter` extra).
 - **Split Table waits while the chosen table no longer exists.** A table deleted while Split was hidden, or
@@ -361,7 +370,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Merge: a table changed after a successful column check no longer leaves Merge Tables enabled**
   until the new check answers, and a change while a merge runs no longer re-enables it.
 - **Split: a split cancelled from the Queue no longer leaves Split Table disabled** until the page is
-  reloaded; the page says "Split cancelled."
+  reloaded. Split's job list shows the stopped split, and the tables it made before the stop.
 - **Split: a Random Seed of 0 is used as 0.** The page and the job both replaced it with 42, so a seed-0
   split was the seed-42 split and its result said seed 42. A blank seed still means 42.
 - **Import: the CSV wizard no longer starts an import without its names.** A missing project or

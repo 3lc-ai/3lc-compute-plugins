@@ -5,7 +5,9 @@
 from __future__ import annotations
 
 import sys
+import threading
 import types
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -16,16 +18,19 @@ splitter = pytest.importorskip("tlc_plugin_splitter")
 np = pytest.importorskip("numpy")
 pa = pytest.importorskip("pyarrow")
 
+from tlc_plugin_sdk import JobContext  # noqa: E402
 from tlc_plugin_sdk.harness import PluginHarness, request_page_problems  # noqa: E402
 from tlc_plugin_sdk.page_harness import open_page  # noqa: E402
 from tlc_plugin_sdk.request import RequestProblems, validate_request  # noqa: E402
 from tlc_plugin_sdk.shared import labels as sdk_labels  # noqa: E402
 
 from tlc_plugin_splitter import split  # noqa: E402
-from tlc_plugin_splitter.request import SplitRequest  # noqa: E402
+from tlc_plugin_splitter.request import FIELD_MODES, MODES, SplitRequest  # noqa: E402
 
 PLUGIN_DIR = Path(splitter.__file__).parent
 URL = "s3://b/projects/p/datasets/d/tables/initial"
+TABLES = "s3://b/projects/p/datasets/d/tables/"
+TRY_AGAIN = "try again, and see the Compute Service's log if it fails again"
 
 
 class _Url(str):
@@ -107,17 +112,29 @@ def test_the_pages_values_are_taken_as_it_types_them() -> None:
 
 
 @pytest.mark.parametrize(
-    ("fields", "message"),
+    ("fields", "field", "message"),
     [
-        ({"mode": "weighted_subset"}, "Say how many rows to keep"),
-        ({"mode": "binary_sweep"}, "Give at least one count"),
-        ({"mode": "binary_sweep", "counts": [5, 5]}, "different whole numbers"),
-        ({"mode": "binary_sweep", "counts": [5], "table_name": "a/b"}, "one name, not a path"),
+        ({"mode": "weighted_subset"}, "keep_count", "Give a number of rows"),
+        ({"mode": "binary_sweep"}, "counts", "Give at least one number of rows to weight"),
+        ({"mode": "binary_sweep", "counts": [5, 5]}, "counts", "Give different numbers, each 1 or more"),
+        ({"mode": "binary_sweep", "counts": [5, 0]}, "counts", "Give different numbers, each 1 or more"),
+        ({"mode": "binary_sweep", "counts": "10, abc"}, "counts", "Give whole numbers; abc is not one"),
+        ({"mode": "binary_sweep", "counts": list(range(1, 52))}, "counts", "Give 50 numbers or fewer"),
+        ({"mode": "binary_sweep", "counts": [5], "table_name": "a/b"}, "table_name", "Give one name, not a path"),
     ],
 )
-def test_each_mode_asks_for_its_own_fields(fields: dict[str, Any], message: str) -> None:
-    with pytest.raises(RequestProblems, match=message):
+def test_each_mode_asks_for_its_own_fields_by_name(fields: dict[str, Any], field: str, message: str) -> None:
+    with pytest.raises(RequestProblems) as caught:
         validate_request(SplitRequest, {"table_url": URL, **fields})
+    assert caught.value.problems == [{"field": field, "message": message}]
+
+
+def test_a_field_another_mode_uses_is_ignored() -> None:
+    left = {"keep_count": 0, "counts": "abc", "table_name": "a/b", "group_column": "video"}
+    assert _request(mode="random", **left) == _request(), "the page sends every field: another mode's aren't this one's"
+    assert _request(mode="weighted_subset", keep_count=40, train_pct=99).train_pct == 70
+    kept = _request(mode="weighted_subset", keep_count=40, table_name="sub")
+    assert (kept.keep_count, kept.table_name) == (40, "sub")
 
 
 def test_the_title_names_the_table_and_what_is_made() -> None:
@@ -210,7 +227,16 @@ def test_a_weighted_subset_keeps_count_of_the_weighted_rows() -> None:
     plan = split.plan_split(_Table(10, weights=weights), _request(mode="weighted_subset", keep_count=5))
     ((name, keep),) = plan.revisions
     assert name == "weighted_subset_5" and keep.sum() == 5 and not keep[8:].any()
-    assert plan.facts() == {"rows": 10, "weighted rows": 8, "parts": {"weighted_subset_5": 5}}
+    assert plan.facts() == {
+        "rows": 10,
+        "weighted rows": 8,
+        "parts": {"weighted_subset_5": 5},
+        "table name": "weighted_subset_5",
+    }
+    named = split.plan_split(
+        _Table(10, weights=weights), _request(mode="weighted_subset", keep_count=5, table_name="s")
+    )
+    assert named.facts()["table name"] == "s"
     assert _problem(_Table(10, weights=weights), mode="weighted_subset", keep_count=9)["field"] == "keep_count"
 
 
@@ -221,6 +247,12 @@ def test_a_weight_sweep_nests_and_takes_the_weighted_rows_first() -> None:
     assert (small_name, large_name) == ("sel_3", "sel_8")
     assert not (small & ~large).any(), "the smaller revision is inside the larger one"
     assert large[5:].all(), "the weighted rows come first"
+    assert plan.facts()["table names start with"] == "sel"
+    plain = split.plan_split(_Table(10, weights=weights), _request(mode="binary_sweep", counts=[8, 3]))
+    assert (plain.planned, plain.facts()["table names start with"]) == (
+        ["binary_selection_3", "binary_selection_8"],
+        "binary_selection",
+    )
     assert _problem(_Table(10, weights=weights), mode="binary_sweep", counts=[11])["field"] == "counts"
 
 
@@ -279,6 +311,97 @@ def test_a_split_job_reports_its_tables(monkeypatch: pytest.MonkeyPatch) -> None
     assert [e["run_url"] for e in events if e["event"] == "result"] == ["s3://b/projects/p/datasets/d/tables/train"]
 
 
+def _outputs(events: list[dict[str, Any]]) -> dict[str, Any]:
+    return {e["name"]: e["value"] for e in events if e["event"] == "output"}
+
+
+def test_a_table_that_cant_be_written_fails_the_job_with_a_sentence_and_keeps_those_made(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    table = _Table(105)
+    _fake_tlc(monkeypatch, table)
+    write = table.delete_rows
+
+    def delete_rows(remove: list[int], table_name: str, description: str) -> Any:
+        if table_name == "val":
+            msg = "Access denied: s3://b/projects/p/datasets/d/tables/val"
+            raise OSError(msg)
+        return write(remove, table_name, description)
+
+    table.delete_rows = delete_rows  # type: ignore[method-assign]
+    events = _run({"table_url": URL})
+    assert events[-1] == {"event": "error", "message": f"val could not be written: {TRY_AGAIN}", "job_id": "job-1"}
+    outputs = _outputs(events)
+    assert [s["name"] for s in outputs["splits"]] == ["train"]
+    assert outputs["summary"]["message"] == "Made 1 of 3 tables: train (74 rows). val failed."
+    assert [e["run_url"] for e in events if e["event"] == "result"] == [TABLES + "train"], "Open, for what was made"
+
+
+def test_a_weight_revision_that_cant_be_written_fails_the_job_with_a_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(6))
+
+    def refuse(self: Any) -> None:
+        msg = "Access denied"
+        raise OSError(msg)
+
+    monkeypatch.setattr(
+        sys.modules["tlc._core.objects.tables.from_table.edited_table"].EditedTable, "write_to_url", refuse
+    )
+    events = _run({"table_url": URL, "mode": "weighted_subset", "keep_count": 4})
+    assert events[-1]["message"] == f"weighted_subset_4 could not be written: {TRY_AGAIN}"
+    assert "summary" not in _outputs(events), "nothing was made"
+
+
+def _stopped_while_writing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, write: int
+) -> tuple[_Table, list[dict[str, Any]]]:
+    """Run a split of 105 rows into three parts whose Stop comes while it writes its ``write``-th (0: before any)."""
+    table = _Table(105)
+    _fake_tlc(monkeypatch, table)
+    cancel = threading.Event()
+    if write == 0:
+        cancel.set()
+    original = table.delete_rows
+
+    def delete_rows(remove: list[int], table_name: str, description: str) -> Any:
+        if len(table.kept) + 1 == write:
+            cancel.set()
+        return original(remove, table_name, description)
+
+    table.delete_rows = delete_rows  # type: ignore[method-assign]
+    events: list[dict[str, Any]] = []
+    ctx = JobContext("job-1", {}, tmp_path, sink=events.append, cancel_event=cancel)
+    ctx.request = _request()
+    splitter.SplitterPlugin().run_job(ctx)
+    return table, events
+
+
+def test_a_split_stopped_before_its_first_table_makes_and_says_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    table, events = _stopped_while_writing(monkeypatch, tmp_path, 0)
+    assert table.kept == {}
+    assert not any(e["event"] in {"result", "output"} for e in events)
+
+
+def test_a_split_stopped_between_tables_says_which_it_made(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    table, events = _stopped_while_writing(monkeypatch, tmp_path, 1)
+    assert list(table.kept) == ["train"]
+    outputs = _outputs(events)
+    assert [s["name"] for s in outputs["splits"]] == ["train"]
+    assert outputs["summary"]["message"] == "Made 1 of 3 tables: train (74 rows). The split was stopped."
+    assert [e["run_url"] for e in events if e["event"] == "result"] == [TABLES + "train"]
+
+
+def test_a_split_stopped_during_its_last_table_is_too_late(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    table, events = _stopped_while_writing(monkeypatch, tmp_path, 3)
+    assert list(table.kept) == ["train", "val", "test"]
+    assert _outputs(events)["summary"]["message"] == (
+        "The split finished before it could be stopped. "
+        "Split 105 rows into train: 74 rows, val: 21 rows, test: 10 rows."
+    )
+
+
 def test_a_request_split_refuses_fails_the_job_with_its_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
     table = _Table(105)
     _fake_tlc(monkeypatch, table)
@@ -316,6 +439,52 @@ def test_the_page_lists_its_jobs_under_the_form() -> None:
     assert page.index("</tlc-job-list>") < page.index('<details class="plugin-help">')
 
 
+class _FieldModes(HTMLParser):
+    """Each named field of the page, and the modes of the ``data-modes`` element around it (``None``: every mode)."""
+
+    FIELDS = frozenset({"input", "select", "textarea", "tlc-table-field"})
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.open: list[tuple[str, str | None]] = []
+        self.fields: dict[str, frozenset[str] | None] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        named = dict(attrs)
+        if tag in self.FIELDS and named.get("name"):
+            modes = next((modes for _, modes in reversed(self.open) if modes), None)
+            self.fields[str(named["name"])] = frozenset(modes.split()) if modes else None
+        if tag != "input":
+            self.open.append((tag, named.get("data-modes")))
+
+    def handle_endtag(self, tag: str) -> None:
+        while self.open and self.open.pop()[0] != tag:
+            pass
+
+
+def test_the_page_shows_each_field_in_the_modes_the_model_gives_it() -> None:
+    page = _FieldModes()
+    page.feed((PLUGIN_DIR / "ui.html").read_text(encoding="utf-8"))
+    assert page.fields == {name: FIELD_MODES.get(name) for name in SplitRequest.model_fields}
+
+
+def _modes_named(description: str) -> frozenset[str]:
+    """The modes a field's description names, for the tool: a clause (the text between "; ") whose head, before
+    ": ", is a comma-separated list of modes and nothing else. "The random seed: …" names none."""
+    named: set[str] = set()
+    for clause in description.split("; "):
+        head, colon, _ = clause.partition(": ")
+        modes = [mode.strip() for mode in head.split(",")]
+        if colon and all(mode in MODES for mode in modes):
+            named.update(modes)
+    return frozenset(named)
+
+
+def test_each_fields_description_names_the_modes_that_use_it() -> None:
+    for name, info in SplitRequest.model_fields.items():
+        assert _modes_named(info.description or "") == FIELD_MODES.get(name, frozenset()), name
+
+
 # What the page shows of a split: each part's rows beside its slider, the facts line, and the mode's fields.
 SHOWN = """() => ({
   rows: ['train', 'val', 'test'].map(name => document.getElementById('splitter-' + name + '-rows').textContent),
@@ -325,7 +494,18 @@ SHOWN = """() => ({
     .map(el => el.querySelector('[name]').name),
   percents: ['train', 'val', 'test'].map(name => +document.getElementById('splitter-' + name + '-slider').value),
   bar: document.getElementById('splitter-bar-train').textContent,
+  name: document.getElementById('splitter-table-name').placeholder,
 })"""
+FACTS = "() => document.getElementById('splitter-facts').textContent"
+# What was drawn from the check, its height and the room it keeps (its inline min-height), and the top of the start
+# button below it: the facts line, or a part's row count.
+ROOM = """id => ({
+  height: document.getElementById(id).offsetHeight,
+  kept: document.getElementById(id).style.minHeight,
+  below: document.querySelector('[data-start]').getBoundingClientRect().top,
+})"""
+REFUSED = "field => document.querySelector('[data-start]').title.startsWith(field + ':')"
+WEIGHTED = [1.0] * 100 + [0.0] * 5
 
 
 def test_the_page_shows_what_a_split_would_make_and_starts_it(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -358,6 +538,7 @@ def test_the_page_shows_what_a_split_would_make_and_starts_it(monkeypatch: pytes
         shown = page.frame.evaluate(SHOWN)
         assert shown["fields"] == ["keep_count", "table_name"]
         assert shown["facts"] == "The table has 105 rows. 100 rows weighted. Makes weighted_subset_40: 40 rows."
+        assert shown["name"] == "weighted_subset_40", "the empty name field shows the name the check found"
 
         page.set("#splitter-mode", "random")
         page.set("#splitter-test-slider", "0")
@@ -383,3 +564,110 @@ def test_the_page_shows_what_a_split_would_make_and_starts_it(monkeypatch: pytes
             }
         ], "the run body is the page's fields, nothing else"
         assert page.errors == []
+
+
+def test_a_refusal_names_its_field_and_the_name_field_shows_the_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(105, weights=WEIGHTED))
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.set("#splitter-table-url", URL)
+        page.set("#splitter-mode", "weighted_subset")
+        page.frame.wait_for_function(REFUSED, arg="Rows to Keep")
+        assert page.start_button()[2] == "Rows to Keep: Give a number of rows"
+        assert page.frame.evaluate(SHOWN)["name"] == "(Named from the mode)", "no check holds"
+
+        page.set("#splitter-mode", "binary_sweep")
+        page.set("#splitter-counts", "60, 10, 20, 30, 40, 50")
+        page.frame.wait_for_function("() => document.getElementById('splitter-facts').textContent.includes('Makes')")
+        shown = page.frame.evaluate(SHOWN)
+        assert shown["facts"] == (
+            "The table has 105 rows. 100 rows weighted. Makes 6 revisions, binary_selection_10 to binary_selection_60."
+        )
+        assert shown["name"] == "binary_selection"
+        page.set("#splitter-table-url", "")
+        assert page.frame.evaluate(SHOWN)["name"] == "(Named from the mode)"
+        assert page.errors == []
+
+
+def test_a_value_left_in_another_modes_field_doesnt_hold_up_a_split(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(105, weights=WEIGHTED))
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.set("#splitter-table-url", URL)
+        page.set("#splitter-mode", "binary_sweep")
+        page.set("#splitter-counts", "abc")
+        page.frame.wait_for_function(REFUSED, arg="Counts")
+        page.set("#splitter-mode", "weighted_subset")
+        page.set("#splitter-keep-count", "0")
+        page.set("#splitter-table-name", "a/b")
+        page.frame.wait_for_function("() => document.querySelector('[data-start]').disabled")
+        page.set("#splitter-mode", "random")
+        page.frame.wait_for_function("() => !document.querySelector('[data-start]').disabled")
+        assert page.start_button() == (False, "", "")
+        assert page.frame.evaluate(FACTS) == "The table has 105 rows."
+        assert page.errors == []
+
+
+def test_the_facts_line_keeps_its_room_while_counts_are_typed(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(105, weights=WEIGHTED))
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        one_line = page.frame.evaluate(ROOM, "splitter-facts")["height"]
+        page.set("#splitter-table-url", URL)
+        page.set("#splitter-mode", "binary_sweep")
+        page.set("#splitter-counts", "10, 20, 30, 40, 50, 60")
+        page.frame.wait_for_function("() => document.getElementById('splitter-facts').textContent.includes('Makes')")
+        room = page.frame.evaluate(ROOM, "splitter-facts")
+        assert room["height"] > one_line, "the line wraps in the harness's 300px frame"
+
+        page.set("#splitter-counts", "10, 20, 30, 40, 50, 60, 6")
+        asking = page.frame.evaluate(ROOM, "splitter-facts")
+        assert page.frame.evaluate(FACTS) == ""
+        assert (asking["height"], asking["below"]) == (room["height"], room["below"]), "while the check is asked"
+        page.frame.wait_for_function("() => document.getElementById('splitter-facts').textContent.includes('_6 ')")
+        room = page.frame.evaluate(ROOM, "splitter-facts")
+        assert room["kept"] == "", "the check answered: the room is the line's own"
+
+        page.set("#splitter-counts", "10, 20, 30, 40, 50, 60, 60")
+        page.frame.wait_for_function(REFUSED, arg="Counts")
+        refused = page.frame.evaluate(ROOM, "splitter-facts")
+        assert (refused["height"], refused["below"]) == (room["height"], room["below"]), "through a refusal on the way"
+
+        page.set("#splitter-table-url", "")
+        assert page.frame.evaluate(ROOM, "splitter-facts")["kept"] == "", "no table is never checked: no room kept"
+        assert page.errors == []
+
+
+def test_a_parts_row_count_keeps_its_room(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(30, {"video": [i // 3 for i in range(30)]}))
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.set("#splitter-table-url", URL)
+        page.set("#splitter-mode", "grouped")
+        page.set("#splitter-group-column", "video")
+        page.frame.wait_for_function("() => document.getElementById('splitter-train-rows').textContent.includes(',')")
+        room = page.frame.evaluate(ROOM, "splitter-train-rows")
+        percent = page.frame.evaluate("() => document.getElementById('splitter-train-pct').offsetHeight")
+        assert room["height"] > percent, "'21 rows, 7 groups' wraps in its column"
+
+        page.set("#splitter-train-slider", "60")
+        asking = page.frame.evaluate(ROOM, "splitter-train-rows")
+        assert (asking["height"], asking["below"]) == (room["height"], room["below"]), "at a slider step"
+        page.frame.wait_for_function("() => document.getElementById('splitter-train-rows').textContent.includes(',')")
+        room = page.frame.evaluate(ROOM, "splitter-train-rows")
+
+        page.set("#splitter-group-column", "vide")
+        page.frame.wait_for_function(REFUSED, arg="Group Column")
+        refused = page.frame.evaluate(ROOM, "splitter-train-rows")
+        assert (refused["height"], refused["below"]) == (room["height"], room["below"]), "at a refused keystroke"
+        assert page.errors == []
+
+
+def test_the_bar_lines_up_with_the_sliders(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(105))
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.hub.evaluate("() => { document.querySelector('iframe').style.width = '900px'; }")
+        edges = page.frame.evaluate("""() => {
+          const bar = document.querySelector('.splitter-bar-wrap').getBoundingClientRect();
+          const slider = document.getElementById('splitter-train-slider'), style = getComputedStyle(slider);
+          const box = slider.getBoundingClientRect();
+          const left = box.left - parseFloat(style.marginLeft), right = box.right + parseFloat(style.marginRight);
+          return [bar.left, bar.right, left, right];
+        }""")
+        assert edges[:2] == edges[2:]

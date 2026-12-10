@@ -25,7 +25,7 @@ group = "Table Ops"
 group_icon_svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M2 6h12M6 2v12"/></svg>'
 quick_action = true
 quick_action_label = "Split Table"
-quick_action_description = "Split a table into train/val/test sets"
+quick_action_description = "Split a table into train/val/test sets, or make weight revisions"
 # A Hub that keeps pages hides this one while the person is elsewhere and shows it again as it was: the
 # chosen table and the ratios (keep); its jobs are the job list's. A Compute Service or Hub that doesn't
 # know the name leaves it out, and the page opens fresh each time.

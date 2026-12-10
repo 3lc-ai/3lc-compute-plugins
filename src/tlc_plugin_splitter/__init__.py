@@ -10,7 +10,7 @@ from tlc_plugin_sdk import ComputePlugin, JobContext
 from tlc_plugin_sdk.shared.tables import open_table
 
 from tlc_plugin_splitter.request import SplitRequest
-from tlc_plugin_splitter.split import plan_split
+from tlc_plugin_splitter.split import plan_split, summary
 
 
 class SplitterPlugin(ComputePlugin):
@@ -25,14 +25,13 @@ class SplitterPlugin(ComputePlugin):
     def run_job(self, ctx: JobContext) -> None:
         """Make the tables the plan says, reporting them as ``splits`` as they are made.
 
-        The first table is what Open opens (the tables are siblings in one project), and the summary says what
-        was made and what the split found deciding it.
+        The first table made is the job's result (the tables are siblings in one project). The summary says what
+        was made and what the split found deciding it; a split stopped or failed before its last table says which
+        it made, and one stopped before its first says nothing.
         """
         request: SplitRequest = ctx.request
         table = open_table(request.table_url)
         plan = plan_split(table, request)
         made = plan.make(ctx, table)
-        if ctx.cancelled or not made:
-            return
-        ctx.result(made[0].url)
-        ctx.output("summary", {"message": plan.message(made), "details": {"source rows": plan.rows, **plan.found}})
+        if made:
+            ctx.output("summary", summary(plan, made, stopped=ctx.cancelled))

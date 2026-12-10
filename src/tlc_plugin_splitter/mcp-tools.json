@@ -3,7 +3,7 @@
     {
       "name": "split",
       "title": "Split a table",
-      "description": "Split a 3LC table into train, validation and test tables, or make sample-weight revisions of it.\n\nModes: random shuffles the rows, then cuts them by the percentages; stratified does the same and keeps each class's share in every part (the table needs a categorical label column); grouped keeps all rows with the same group_column value in one part, and the percentages count groups. weighted_subset makes one revision with keep_count of the weighted rows kept and the others at weight 0; binary_sweep makes one revision per entry of counts, that many rows at weight 1 and the rest at 0, each holding the smaller ones. The new tables reference the source's rows without copying them. The job reports the tables it made as `splits`.",
+      "description": "Split a 3LC table into train, validation and test tables, or make sample-weight revisions of it.\n\nModes: random shuffles the rows, then cuts them by the percentages; stratified does the same and keeps each class's share in every part (the table needs a categorical label column); grouped keeps all rows with the same group_column value in one part, and the percentages count groups. weighted_subset makes one revision with keep_count of the weighted rows kept and the others at weight 0; binary_sweep makes one revision per entry of counts, that many rows at weight 1 and the rest at 0, each holding the smaller ones. A field another mode uses is ignored. The new tables reference the source's rows without copying them. The job reports the tables it made as `splits`.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

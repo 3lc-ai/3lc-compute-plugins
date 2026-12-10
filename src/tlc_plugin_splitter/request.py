@@ -6,19 +6,33 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, get_args
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
 from tlc_plugin_sdk.request import RunRequest
 from tlc_plugin_sdk.shared.tables import TableName, table_label
 
 #: The ways Split makes tables from one source table. The first three cut it into train, validation and
 #: test tables; the last two keep its rows and set sample weights.
 Mode = Literal["random", "stratified", "grouped", "weighted_subset", "binary_sweep"]
+MODES: frozenset[str] = frozenset(get_args(Mode))
 #: The modes that cut a table into parts by percentages.
 PART_MODES: frozenset[str] = frozenset({"random", "stratified", "grouped"})
+#: The fields only some modes use, and those modes; every other field is every mode's. A request drops the fields
+#: its mode doesn't use, so a value left in one (the page sends them all) neither refuses nor reaches the job.
+FIELD_MODES: Mapping[str, frozenset[str]] = {
+    "train_pct": PART_MODES,
+    "val_pct": PART_MODES,
+    "test_pct": PART_MODES,
+    "group_column": frozenset({"grouped"}),
+    "keep_count": frozenset({"weighted_subset"}),
+    "counts": frozenset({"binary_sweep"}),
+    "table_name": frozenset({"weighted_subset", "binary_sweep"}),
+}
 #: The parts a cut makes, in order.
 PARTS = ("train", "val", "test")
+#: The most counts a sweep takes.
+MAX_COUNTS = 50
 
 
 class SplitTable(BaseModel):
@@ -37,8 +51,9 @@ class SplitRequest(RunRequest):
     class's share in every part (the table needs a categorical label column); grouped keeps all rows with the
     same group_column value in one part, and the percentages count groups. weighted_subset makes one revision
     with keep_count of the weighted rows kept and the others at weight 0; binary_sweep makes one revision per
-    entry of counts, that many rows at weight 1 and the rest at 0, each holding the smaller ones. The new
-    tables reference the source's rows without copying them. The job reports the tables it made as `splits`.
+    entry of counts, that many rows at weight 1 and the rest at 0, each holding the smaller ones. A field another
+    mode uses is ignored. The new tables reference the source's rows without copying them. The job reports the
+    tables it made as `splits`.
     """
 
     tool: ClassVar[str] = "split"
@@ -54,40 +69,77 @@ class SplitRequest(RunRequest):
     group_column: str = Field(
         "", max_length=200, description="grouped: the column whose value keeps rows together; empty: each row alone"
     )
-    keep_count: int | None = Field(None, ge=1, description="weighted_subset: how many weighted rows to keep")
+    keep_count: int | None = Field(
+        None, ge=1, validate_default=True, description="weighted_subset: how many weighted rows to keep"
+    )
     counts: list[int] = Field(
-        default_factory=list, max_length=50, description="binary_sweep: the rows at weight 1 in each revision"
+        default_factory=list,
+        validate_default=True,
+        json_schema_extra={"maxItems": MAX_COUNTS},
+        description="binary_sweep: the rows at weight 1 in each revision",
     )
     table_name: TableName = Field(
         "",
         description="weighted_subset: the new table's name; binary_sweep: the start of each new table's name",
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _only_its_modes_fields(cls, data: object) -> object:
+        if not isinstance(data, Mapping):
+            return data
+        mode = data.get("mode", cls.model_fields["mode"].default)
+        if not isinstance(mode, str) or mode not in MODES:
+            return data
+        return {key: value for key, value in data.items() if mode in FIELD_MODES.get(key, MODES)}
+
     @field_validator("counts", mode="before")
     @classmethod
     def _counts(cls, value: object) -> object:
         # The page types counts as text: "10, 50 100".
-        if isinstance(value, str):
-            return [part for part in re.split(r"[\s,;]+", value.strip()) if part]
+        if not isinstance(value, str):
+            return value
+        counts = []
+        for part in re.split(r"[\s,;]+", value.strip()):
+            if not part:
+                continue
+            try:
+                counts.append(int(part))
+            except ValueError:
+                msg = f"Give whole numbers; {part} is not one"
+                raise ValueError(msg) from None
+        return counts
+
+    @field_validator("keep_count")
+    @classmethod
+    def _keep_count_in_its_mode(cls, value: int | None, info: ValidationInfo) -> int | None:
+        if value is None and info.data.get("mode") == "weighted_subset":
+            msg = "Give a number of rows"
+            raise ValueError(msg)
+        return value
+
+    @field_validator("counts")
+    @classmethod
+    def _counts_in_its_mode(cls, value: list[int], info: ValidationInfo) -> list[int]:
+        if info.data.get("mode") != "binary_sweep":
+            return value
+        if not value:
+            msg = "Give at least one number of rows to weight"
+            raise ValueError(msg)
+        if len(value) > MAX_COUNTS:
+            msg = f"Give {MAX_COUNTS} numbers or fewer"
+            raise ValueError(msg)
+        if min(value) < 1 or len(set(value)) != len(value):
+            msg = "Give different numbers, each 1 or more"
+            raise ValueError(msg)
         return value
 
     @model_validator(mode="after")
-    def _fits_its_mode(self) -> SplitRequest:
-        if self.mode in PART_MODES:
-            total = self.train_pct + self.val_pct + self.test_pct
-            if total != 100:
-                msg = f"Train, validation and test add up to {total}%, not 100%"
-                raise ValueError(msg)
-        if self.mode == "weighted_subset" and self.keep_count is None:
-            msg = "Say how many rows to keep (keep_count)"
+    def _parts_add_up(self) -> SplitRequest:
+        total = self.train_pct + self.val_pct + self.test_pct
+        if self.mode in PART_MODES and total != 100:
+            msg = f"Train, validation and test add up to {total}%, not 100%"
             raise ValueError(msg)
-        if self.mode == "binary_sweep":
-            if not self.counts:
-                msg = "Give at least one count of rows to weight (counts)"
-                raise ValueError(msg)
-            if any(count < 1 for count in self.counts) or len(set(self.counts)) != len(self.counts):
-                msg = "Counts are different whole numbers of rows, each at least 1"
-                raise ValueError(msg)
         return self
 
     def parts(self) -> list[tuple[str, int]]:

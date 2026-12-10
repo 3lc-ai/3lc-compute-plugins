@@ -3,11 +3,16 @@
 <!-- Split Table — self-contained plugin UI fragment -->
 <style>
 /* Split-specific styles. Classes start with the plugin id: the fragment shares the Hub page. */
+/* The widths of the slider rows' columns, which the bar lines up with. */
+.splitter-ratio {
+  --splitter-gap: 12px; --splitter-dot: 10px; --splitter-label: 90px; --splitter-pct: 40px; --splitter-count: 84px;
+}
 .splitter-bar-wrap {
   display: flex; height: 32px; border-radius: var(--radius); overflow: hidden;
   border: 1px solid var(--border); margin-bottom: 8px;
   /* In line with the sliders: past the dot and label on the left, the percentage and row count on the right. */
-  margin-left: 124px; margin-right: 148px;
+  margin-left: calc(var(--splitter-dot) + var(--splitter-label) + 2 * var(--splitter-gap));
+  margin-right: calc(var(--splitter-pct) + var(--splitter-count) + 2 * var(--splitter-gap));
 }
 .splitter-bar-seg {
   display: flex; align-items: center; justify-content: center;
@@ -20,27 +25,27 @@
 .splitter-bar-test, .splitter-dot-test   { background: var(--chart-7); }
 
 .splitter-slider-row {
-  display: flex; align-items: center; gap: 12px; margin-bottom: 10px;
+  display: flex; align-items: center; gap: var(--splitter-gap); margin-bottom: 10px;
 }
 .splitter-slider-row label {
-  width: 90px; font-size: 13px; font-weight: 600; flex-shrink: 0;
+  width: var(--splitter-label); font-size: 13px; font-weight: 600; flex-shrink: 0;
 }
 .splitter-slider-row .dot {
-  width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
+  width: var(--splitter-dot); height: var(--splitter-dot); border-radius: 50%; flex-shrink: 0;
 }
 .splitter-slider-row input[type=range] {
   flex: 1; accent-color: var(--accent);
 }
 .splitter-slider-row .pct-display {
-  width: 40px; text-align: right; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; flex-shrink: 0;
+  width: var(--splitter-pct); text-align: right; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; flex-shrink: 0;
 }
 .splitter-slider-row .row-count {
-  width: 84px; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; flex-shrink: 0;
+  width: var(--splitter-count); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; flex-shrink: 0;
 }
 
 /* One line kept free for Split Table's reason, so the page does not move as it comes and goes. */
 .splitter-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
-/* One line kept free for what a split would make: it empties after each edit until the check answers again. */
+/* One line kept free for what a split would make, so the page does not move as it first appears. */
 .splitter-facts { min-height: 1lh; }
 </style>
 
@@ -59,7 +64,6 @@
       <div class="form-group">
         <label class="form-label required" for="splitter-table-url">Source Table</label>
         <tlc-table-field id="splitter-table-url" name="table_url" placeholder="Select a table to split…" required></tlc-table-field>
-        <div class="form-help">Select the table you want to split.</div>
       </div>
 
       <div class="form-group">
@@ -97,13 +101,13 @@
       <div class="form-group" data-modes="weighted_subset binary_sweep">
         <label class="form-label" for="splitter-table-name">Table Name</label>
         <input type="text" id="splitter-table-name" name="table_name" class="form-control" style="max-width:280px"
-               placeholder="weighted_subset_N, binary_selection_N">
-        <div class="form-help">The new table's name; for a sweep, the start of each name. Empty: the name shown.</div>
+               placeholder="(Named from the mode)">
+        <div class="form-help">The new table's name; for a sweep, the start of each name, followed by its count. Empty: the name shown.</div>
       </div>
       </div>
 
       <div>
-      <div class="form-group" data-modes="random stratified grouped">
+      <div class="form-group splitter-ratio" data-modes="random stratified grouped">
         <label class="form-label">Split Ratio</label>
         <div class="splitter-bar-wrap">
           <div class="splitter-bar-seg splitter-bar-train" id="splitter-bar-train"></div>
@@ -157,7 +161,7 @@
   <!-- Split's jobs: the ones under way and the last that ended, each with its progress, what it did, Open and Stop. -->
   <tlc-job-list heading="Split table jobs"></tlc-job-list>
 
-  <details class="plugin-help"><summary>How splits are created</summary><p>Each new table references the original rows without copying the data, and appears as a child of the source in revision history. Stratified needs a categorical label column. Grouped keeps every row with one value of the group column in one part. The weight modes change sample weights only.</p></details>
+  <details class="plugin-help"><summary>How splits are created</summary><p>Each new table references the source's rows without copying them, and appears as a child of the source in its revision history. Stratified needs a categorical label column.</p></details>
 </div>
 
 <script>
@@ -165,22 +169,31 @@
   'use strict';
 
   var form = document.getElementById('splitter-form');
+  var tableField = document.getElementById('splitter-table-url');
   var modeField = document.getElementById('splitter-mode');
+  var nameField = document.getElementById('splitter-table-name');
+  var factsLine = document.getElementById('splitter-facts');
   var trainSlider = document.getElementById('splitter-train-slider');
   var valSlider = document.getElementById('splitter-val-slider');
   var testSlider = document.getElementById('splitter-test-slider');
 
   // ── The fields of the chosen mode, and its line of help (the option's data-help) ──
+  // A field the mode doesn't use is hidden and disabled, so the browser's own checks skip it; the request model drops
+  // its value, and switching back shows it again.
   function showMode() {
     var mode = modeField.value;
     Array.prototype.forEach.call(form.querySelectorAll('[data-modes]'), function(el) {
-      el.style.display = el.getAttribute('data-modes').split(' ').indexOf(mode) >= 0 ? '' : 'none';
+      var shown = el.getAttribute('data-modes').split(' ').indexOf(mode) >= 0;
+      el.style.display = shown ? '' : 'none';
+      Array.prototype.forEach.call(el.querySelectorAll('[name]'), function(field) { field.disabled = !shown; });
     });
     document.getElementById('splitter-mode-help').textContent = modeField.selectedOptions[0].getAttribute('data-help');
   }
 
   // ── Sliders: the three always add up to 100%, each within its range (the request model's, on the slider) ──
   var sliders = {train: trainSlider, val: valSlider, test: testSlider};
+  // The narrowest part whose segment of the bar says its percentage.
+  var BAR_LABEL_MIN_PCT = 8;
   // Who gives way when a slider moves: the first as far as its range goes, then the second.
   var GIVES_WAY = {train: ['val', 'test'], val: ['train', 'test'], test: ['val', 'train']};
 
@@ -206,7 +219,7 @@
       document.getElementById('splitter-' + name + '-pct').textContent = pct[name] + '%';
       var seg = document.getElementById('splitter-bar-' + name);
       seg.style.width = pct[name] + '%';
-      seg.textContent = pct[name] >= 8 ? pct[name] + '%' : '';
+      seg.textContent = pct[name] >= BAR_LABEL_MIN_PCT ? pct[name] + '%' : '';
     });
     document.getElementById('splitter-bar-test').style.display = pct.test > 0 ? '' : 'none';
   }
@@ -219,26 +232,42 @@
   // ── What a split would make: Split's own check of the fields, as the job will run it ──
   function plural(n, word) { return n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's'); }
 
+  // What the empty name field says while no check holds.
+  var NO_NAME = nameField.placeholder;
+
+  // Until the check accepts the fields again (while it is asked, or while it refuses and nothing is drawn), what was
+  // drawn from it keeps the room it took, so the page holds still. With no table nothing is asked, and the room goes.
+  function keepRoom(el, verdict) {
+    el.style.minHeight = (verdict && verdict.ok) || !String(tableField.value || '').trim() ? '' : el.offsetHeight + 'px';
+  }
+
+  // What the weight modes make: one revision and its rows, or several by their first and last name (a sweep's names
+  // end in their counts, which are their rows).
+  function makes(parts) {
+    var names = Object.keys(parts);
+    if (names.length === 1) return 'Makes ' + names[0] + ': ' + plural(parts[names[0]], 'row') + '.';
+    return 'Makes ' + names.length + ' revisions, ' + names[0] + ' to ' + names[names.length - 1] + '.';
+  }
+
   function drawFacts(verdict) {
     var facts = (verdict && verdict.ok && verdict.facts) || {};
     var parts = facts.parts || {};
     var groups = facts.groups || {};
     Object.keys(sliders).forEach(function(name) {
-      var n = parts[name];
-      document.getElementById('splitter-' + name + '-rows').textContent = n == null ? ''
+      var count = document.getElementById('splitter-' + name + '-rows'), n = parts[name];
+      keepRoom(count, verdict);
+      count.textContent = n == null ? ''
         : plural(n, 'row') + (groups[name] != null ? ', ' + plural(groups[name], 'group') : '');
     });
+    nameField.placeholder = facts['table name'] || facts['table names start with'] || NO_NAME;
     var line = '';
     if (facts.rows != null) {
       line = 'The table has ' + plural(facts.rows, 'row') + '.';
       if (facts['label column']) line += ' Stratified by ' + facts['label column'] + '.';
-      if (facts['weighted rows'] != null) {
-        line += ' ' + plural(facts['weighted rows'], 'row') + ' weighted.';
-        var made = Object.keys(parts).map(function(name) { return name + ': ' + plural(parts[name], 'row'); });
-        if (made.length) line += ' Makes ' + made.join(', ') + '.';
-      }
+      if (facts['weighted rows'] != null) line += ' ' + plural(facts['weighted rows'], 'row') + ' weighted. ' + makes(parts);
     }
-    document.getElementById('splitter-facts').textContent = line;
+    keepRoom(factsLine, verdict);
+    factsLine.textContent = line;
   }
 
   // ── Init ───────────────────────────────────────────────

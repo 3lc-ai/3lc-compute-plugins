@@ -3,7 +3,7 @@
 """A split's plan: which rows go where, the tables that makes, and what to say of it.
 
 The check and the job plan the same way (:func:`plan_split`); the check answers with the plan's facts, the job makes
-its tables.
+its tables (:func:`make_tables`) and says what it made (:func:`summary`).
 """
 
 from __future__ import annotations
@@ -19,11 +19,16 @@ from tlc_plugin_sdk.request import RequestProblems
 from tlc_plugin_splitter.request import PART_MODES, SplitRequest, SplitTable
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import numpy as np
     import numpy.typing as npt
     from tlc_plugin_sdk import JobContext
 
 logger = logging.getLogger(__name__)
+
+#: What a failed write asks of a person, as the other plugins word it.
+TRY_AGAIN = "try again, and see the Compute Service's log if it fails again"
 
 
 def plan_split(table: Any, request: SplitRequest) -> Plan | WeightPlan:
@@ -38,6 +43,48 @@ def plan_split(table: Any, request: SplitRequest) -> Plan | WeightPlan:
 
 def _count(n: int, word: str) -> str:
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def make_tables(ctx: JobContext, plan: Plan | WeightPlan, write: Callable[[str], SplitTable]) -> list[SplitTable]:
+    """Each table ``plan`` makes, in turn, reported as ``splits`` as it is made; a stop ends it between two.
+
+    The first table made is the job's result, so a split stopped or failed after it has Open. A write that fails
+    says what was made before it, then fails the job with a sentence.
+    """
+    made: list[SplitTable] = []
+    for name in plan.planned:
+        if ctx.cancelled:
+            break
+        ctx.progress(percent=100 * len(made) // len(plan.planned), label=f"Making {name}")
+        try:
+            table = write(name)
+        except Exception:
+            logger.exception("Writing %s failed", name)
+            if made:
+                ctx.output("summary", summary(plan, made, failed=name))
+            ctx.fail(f"{name} could not be written: {TRY_AGAIN}")
+        made.append(table)
+        if len(made) == 1:
+            ctx.result(table.url)
+        ctx.output("splits", made)
+        logger.info("Made %s: %d rows -> %s", table.name, table.rows, table.url)
+    return made
+
+
+def summary(plan: Plan | WeightPlan, made: list[SplitTable], stopped: bool = False, failed: str = "") -> dict[str, Any]:
+    """The job's summary: what it made and what the split found deciding it.
+
+    A split stopped or failed before its last table says which it made; one stopped too late says so.
+    """
+    if len(made) < len(plan.planned):
+        listed = ", ".join(f"{t.name} ({_count(t.rows, 'row')})" for t in made)
+        message = f"Made {len(made)} of {len(plan.planned)} tables: {listed}. "
+        message += f"{failed} failed." if failed else "The split was stopped."
+    elif stopped:
+        message = "The split finished before it could be stopped. " + plan.message(made)
+    else:
+        message = plan.message(made)
+    return {"message": message, "details": {"source rows": plan.rows, **plan.found}}
 
 
 def part_sizes(total: int, percents: list[int]) -> list[int]:
@@ -75,21 +122,23 @@ class Plan:
             facts["groups"] = dict(self.groups)
         return {**facts, **self.found}
 
+    @property
+    def planned(self) -> list[str]:
+        """The tables it makes, in order."""
+        return list(self.parts)
+
     def make(self, ctx: JobContext, table: Any) -> list[SplitTable]:
         """One table per part: the source with every row outside the part removed."""
-        made: list[SplitTable] = []
         everything = set(range(self.rows))
-        for name, keep in self.parts.items():
-            if ctx.cancelled:
-                break
-            ctx.progress(percent=100 * len(made) // len(self.parts), label=f"Making {name}")
+
+        def write(name: str) -> SplitTable:
+            keep = self.parts[name]
             part = table.delete_rows(
                 sorted(everything - set(keep)), table_name=name, description=f"{name} split ({len(keep)} rows)"
             )
-            made.append(SplitTable(name=name, url=str(part.url), rows=len(keep), groups=self.groups.get(name)))
-            ctx.output("splits", made)
-            logger.info("Made %s: %d rows -> %s", name, len(keep), part.url)
-        return made
+            return SplitTable(name=name, url=str(part.url), rows=len(keep), groups=self.groups.get(name))
+
+        return make_tables(ctx, self, write)
 
     def message(self, made: list[SplitTable]) -> str:
         """The job's sentence: the rows (and groups) each part got."""
@@ -196,6 +245,8 @@ def _stratified_order(indices: npt.NDArray[np.int64], labels: Any, rng: np.rando
 NEW_WEIGHT_COLUMN = "weight"
 #: The fact a weight plan finds: the rows at a weight above 0.
 WEIGHTED_ROWS = "weighted rows"
+#: The fact of the name a weighted subset's revision gets, and of the start of a sweep's revisions' names.
+TABLE_NAME, NAMES_START = "table name", "table names start with"
 
 
 def sample_weights(table: Any) -> tuple[str | None, Any]:
@@ -236,15 +287,22 @@ class WeightPlan:
     weights: Any
     found: dict[str, Any]
     revisions: list[tuple[str, Any]] = field(default_factory=list)
+    naming: dict[str, str] = field(default_factory=dict)
 
     @property
     def rows(self) -> int:
         """The source's rows."""
         return len(self.weights)
 
+    @property
+    def planned(self) -> list[str]:
+        """The revisions it makes, in order."""
+        return [name for name, _ in self.revisions]
+
     def facts(self) -> dict[str, Any]:
-        """What the check answers: the source's rows, its weighted rows, each revision's kept rows."""
-        return {"rows": self.rows, "parts": {name: int(keep.sum()) for name, keep in self.revisions}, **self.found}
+        """What the check answers: the source's rows, its weighted rows, each revision's kept rows, and its names."""
+        parts = {name: int(keep.sum()) for name, keep in self.revisions}
+        return {"rows": self.rows, "parts": parts, **self.found, **self.naming}
 
     def make(self, ctx: JobContext, table: Any) -> list[SplitTable]:
         """One revision per entry: its rows' sample weights changed in place of copying the table.
@@ -261,11 +319,10 @@ class WeightPlan:
             column = NEW_WEIGHT_COLUMN
             override = {"values": {column: tlc.schemas.SampleWeightSchema(default_value=1.0)}}
         keeps_weights = self.request.mode == "weighted_subset"
-        made: list[SplitTable] = []
-        for name, keep in self.revisions:
-            if ctx.cancelled:
-                break
-            ctx.progress(percent=100 * len(made) // len(self.revisions), label=f"Making {name}")
+        keeps = dict(self.revisions)
+
+        def write(name: str) -> SplitTable:
+            keep = keeps[name]
             desired = np.where(keep, weights, 0.0) if keeps_weights else keep.astype(np.float64)
             edits: list[object] = []
             if override is not None:
@@ -283,10 +340,9 @@ class WeightPlan:
             )
             revised.ensure_fully_defined()
             revised.write_to_url()
-            made.append(SplitTable(name=name, url=str(revised.url), rows=rows))
-            ctx.output("splits", made)
-            logger.info("Made %s: %d rows weighted -> %s", name, rows, revised.url)
-        return made
+            return SplitTable(name=name, url=str(revised.url), rows=rows)
+
+        return make_tables(ctx, self, write)
 
     def message(self, made: list[SplitTable]) -> str:
         """The job's sentence: the rows kept, or the revisions made."""
@@ -325,12 +381,14 @@ def plan_weights(table: Any, request: SplitRequest) -> WeightPlan:
         keep = weights > 0
         keep[excluded] = False
         plan.revisions.append((request.table_name or f"weighted_subset_{count}", keep))
+        plan.naming[TABLE_NAME] = plan.revisions[0][0]
         return plan
     if max(request.counts) > len(weights):
         msg = f"Asked for {max(request.counts)} rows, but the table has {len(weights)}"
         raise RequestProblems.one(msg, "counts")
     order = np.concatenate((rng.permutation(positive), rng.permutation(np.flatnonzero(weights == 0))))
     prefix = request.table_name or "binary_selection"
+    plan.naming[NAMES_START] = prefix
     for count in sorted(request.counts):
         keep = np.zeros(len(weights), dtype=bool)
         keep[order[:count]] = True
