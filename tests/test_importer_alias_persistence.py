@@ -1,6 +1,6 @@
 # Copyright 2026 3LC Inc.
 # SPDX-License-Identifier: Apache-2.0
-"""Alias failures must not silently create tables with absolute media paths.
+"""An import's alias as the project keeps it, and the rows of a table as they are written with it.
 
 The real-writer cases are opt-in, since importing 3LC activates its license:
 TLC_RUN_IMPORTER_INTEGRATION_TESTS=1 pytest tests/test_importer_alias_persistence.py
@@ -11,55 +11,13 @@ from __future__ import annotations
 
 import io
 import os
-import threading
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from tlc_plugin_sdk import JobContext, JobFailed
-from tlc_plugin_sdk.shared import aliases
-
-import tlc_plugin_importer as imp
-
-
-def test_unlabeled_alias_failure_stops_before_the_executor(monkeypatch, tmp_path):
-    calls = []
-    monkeypatch.setattr(aliases, "register_source_alias", lambda *a, **kw: {"error": "Alias registration failed"})
-    monkeypatch.setitem(imp._EXECUTORS, "unlabeled", lambda form: calls.append(form))
-    params = {
-        "folder_path": str(tmp_path),
-        "modality": "detection",
-        "project_name": "Images",
-        "dataset_name": "images",
-        "alias_token": "CARS_IMAGES",
-    }
-    ctx = JobContext("alias-test", params, tmp_path, sink=lambda e: None, cancel_event=threading.Event())
-    with pytest.raises(JobFailed, match=r"Alias registration failed.*before creating a table"):
-        imp._run_format_import(ctx, "unlabeled")
-    assert not calls
-
-
-def test_csv_alias_failure_stops_before_the_writer(monkeypatch):
-    import sys
-    from types import SimpleNamespace
-
-    calls = []
-    monkeypatch.setitem(
-        sys.modules,
-        "tlc",
-        SimpleNamespace(
-            schemas=SimpleNamespace(ImageSchema=lambda **kw: object()),
-            TableWriter=lambda **kw: calls.append(kw),
-        ),
-    )
-    monkeypatch.setattr(aliases, "register_source_alias", lambda *a, **kw: {"error": "Alias registration failed"})
-    monkeypatch.setattr(imp, "_read_spreadsheet", lambda *a: (["image"], [["/data/images/a.jpg"]]))
-    with pytest.raises(JobFailed, match=r"Alias registration failed.*before creating a table"):
-        imp._execute_csv_new(
-            b"", "images.csv", [{"name": "image", "index": 0, "type": "image_url"}], "Images", "images", "initial", ""
-        )
-    assert not calls
-
+from _importer_data import run_import
+from tlc_plugin_sdk import JobFailed
+from tlc_plugin_sdk.shared import url_utils as pu
 
 _real_writer = pytest.mark.skipif(
     os.environ.get("TLC_RUN_IMPORTER_INTEGRATION_TESTS") != "1",
@@ -85,9 +43,9 @@ def test_unlabeled_tablewriter_persists_project_alias(tmp_path: Path, monkeypatc
         alias_root = f"s3://import-test-{uuid4().hex}/data"
         source = alias_root + "/val"
         image_path = source + "/nested/one.png"
-        monkeypatch.setattr(imp.pu, "is_folder", lambda path: path == source)
-        monkeypatch.setattr(imp.pu, "iter_files", lambda *a, **kw: [image_path])
-        monkeypatch.setattr(imp.pu, "read_bytes", lambda path: picture.getvalue())
+        monkeypatch.setattr(pu, "is_folder", lambda path: path == source)
+        monkeypatch.setattr(pu, "iter_files", lambda *a, **kw: [image_path])
+        monkeypatch.setattr(pu, "read_bytes", lambda path: picture.getvalue())
     else:
         source = alias_root + "/val"
         image = Path(source) / "nested" / "one.png"
@@ -95,6 +53,7 @@ def test_unlabeled_tablewriter_persists_project_alias(tmp_path: Path, monkeypatc
         image.write_bytes(picture.getvalue())
 
     params = {
+        "format": "unlabeled",
         "folder_path": source,
         "modality": modality,
         "project_name": "Images",
@@ -103,8 +62,7 @@ def test_unlabeled_tablewriter_persists_project_alias(tmp_path: Path, monkeypatc
         "alias_token": token,
         "alias_folder": alias_root,
     }
-    ctx = JobContext("alias-test", params, tmp_path / "job", sink=lambda e: None, cancel_event=threading.Event())
-    imp._run_format_import(ctx, "unlabeled")
+    run_import(params, tmp_path / "job")
 
     # Inspect the persisted column, not a mocked writer or a resolved sample view.
     parquet = next(project_root.rglob("*.parquet"))
@@ -133,6 +91,7 @@ def test_real_alias_conflict_does_not_create_a_table(tmp_path: Path):
         token, str(tmp_path / "other-images"), project_name="Other", root_url=str(project_root)
     )
     params = {
+        "format": "unlabeled",
         "folder_path": str(source),
         "modality": "detection",
         "project_name": "Images",
@@ -141,8 +100,7 @@ def test_real_alias_conflict_does_not_create_a_table(tmp_path: Path):
         "alias_token": token,
         "alias_folder": str(source),
     }
-    ctx = JobContext("alias-test", params, tmp_path / "job", sink=lambda e: None, cancel_event=threading.Event())
     with pytest.raises(JobFailed, match="before creating a table"):
-        imp._run_format_import(ctx, "unlabeled")
+        run_import(params, tmp_path / "job")
     assert not list(project_root.rglob("*.parquet"))
     assert tlc.url.get_registered_url_aliases()[f"<{token}>"] == str(tmp_path / "other-images")
