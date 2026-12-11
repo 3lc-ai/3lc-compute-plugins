@@ -178,14 +178,20 @@ def test_a_coco_import_reads_the_file_and_the_images_it_names(fake_tlc: FakeTlc,
 
 
 def test_a_coco_folder_with_one_file_is_that_file(fake_tlc: FakeTlc, data: Path) -> None:
+    # A released page sent a folder when its detection had not run; that version took the one file in it with
+    # the dataset name and the images folder given, and put the alias on that folder.
     annotations = coco_dataset(data, splits=("train",))
-    _run(
-        _body(
-            "coco", annotations_file=str(annotations), image_folder=str(data / "images" / "train2017"), task="detection"
-        )
-    )
+    given = data / "copy" / "train2017"
+    for name in ("train0.jpg", "train1.jpg"):
+        picture(given / name)
+    _run(_body("coco", annotations_file=str(annotations), image_folder=str(given), task="detection"))
     ((_, kwargs),) = fake_tlc.made
-    assert kwargs["annotations_file"] == str(annotations / "instances_train2017.json")
+    assert (kwargs["annotations_file"], kwargs["dataset_name"], kwargs["image_folder"]) == (
+        str(annotations / "instances_train2017.json"),
+        "pets",
+        str(given),
+    )
+    assert fake_tlc.aliases[0]["read_folder"] == str(given)
 
 
 def test_a_coco_image_folder_that_is_not_there_fails_before_the_alias(fake_tlc: FakeTlc, data: Path) -> None:

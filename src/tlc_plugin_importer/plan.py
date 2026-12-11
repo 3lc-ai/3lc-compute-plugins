@@ -249,27 +249,30 @@ def _plan_coco(request: ImportRequest) -> Plan:
         pu.name_of(entry["file"]) + (f" → images/{pu.name_of(entry['images_hint'])}" if entry["images_hint"] else "")
         for entry in entries
     ]
-    if scan["single"]:
-        found["images folder"] = scan["images_hint"]
+    # A folder holding one annotations file, of one kind, is that file, as released versions took it.
+    one = scan["single"] or (len(types) <= 1 and len(entries) == 1)
+    if one:
+        found["images folder"] = entries[0]["images_hint"]
     # One file's images are in the folder given, else the one found beside it; each file of a folder brings its
     # own, and the folder given serves those that bring none.
-    found["takes an images folder"] = scan["single"] or not all(entry["images_hint"] for entry in entries)
+    found["takes an images folder"] = one or not all(entry["images_hint"] for entry in entries)
     chosen = _chosen(request, keys, found)
     name = _named(request.dataset_name or scan["name"])
-    items = []
+    items, folders = [], []
     for key, entry in zip(keys, entries):
         if key not in chosen:
             continue
         hint, given = entry["images_hint"], request.image_folder
-        images = (given or hint) if scan["single"] else (hint or given)
+        images = (given or hint) if one else (hint or given)
         if not images:
             msg = f"Give the folder of the images: none was found beside {pu.name_of(entry['file'])}"
             raise RequestProblems.one(msg, "image_folder", facts=found)
-        if scan["single"]:
+        if one:
             # One file's dataset is named as given; the name suggested for it carries its split.
             dataset = request.dataset_name or (f"{name}_{entry['split']}" if entry["split"] else name)
         else:
-            dataset = name if not entry["split"] and len(entries) == 1 else f"{name}_{key}"
+            dataset = f"{name}_{key}"
+        folders.append(images)
         items.append(
             Item(
                 key,
@@ -279,8 +282,31 @@ def _plan_coco(request: ImportRequest) -> Plan:
             )
         )
     del found["dataset name"]
-    alias_root = (request.image_folder or scan["root"]) if scan["single"] else scan["root"]
-    return Plan(request, items, name, alias_root, found)
+    # The alias covers the folders the tables read their images from: one file's own, the folder above every
+    # split's images when that holds them all, else the folder they share.
+    covered = not one and all(_within(folder, scan["root"]) for folder in folders)
+    return Plan(request, items, name, scan["root"] if covered else _covering(folders), found)
+
+
+def _within(path: str, folder: str) -> bool:
+    """Whether ``path`` is ``folder`` or a folder under it."""
+    while path != folder:
+        parent = pu.parent_of(path)
+        if parent == path:
+            return False
+        path = parent
+    return True
+
+
+def _covering(folders: list[str]) -> str:
+    """The deepest folder holding every one of ``folders``."""
+    root = folders[0] if folders else ""
+    while not all(_within(folder, root) for folder in folders):
+        parent = pu.parent_of(root)
+        if parent == root:
+            break
+        root = parent
+    return root
 
 
 def _plan_folder(request: ImportRequest) -> Plan:

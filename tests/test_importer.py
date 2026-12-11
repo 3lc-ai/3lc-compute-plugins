@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _importer_data import FakeTlc, class_folders, coco_dataset, coco_file, detection_csv, yolo_dataset
+from _importer_data import FakeTlc, class_folders, coco_dataset, coco_file, detection_csv, picture, yolo_dataset
 from tlc_plugin_sdk import JobContext
 from tlc_plugin_sdk.harness import PluginHarness
 from tlc_plugin_sdk.request import RequestProblems, validate_request
@@ -327,6 +327,46 @@ def test_a_coco_file_or_a_folder_whose_files_bring_no_images_takes_an_images_fol
     assert refusal.facts["takes an images folder"] is True
     given = plan_import(_request(format="coco", annotations_file=str(bare), image_folder=str(data / "images")))
     assert [item.make.keywords["image_folder"] for item in given.items] == [str(data / "images")]  # type: ignore[attr-defined]
+
+
+def test_a_coco_folder_alias_covers_the_images_folder_it_is_given(data: Path) -> None:
+    bare = data / "lone" / "annotations"  # two files, no images folder beside either
+    coco_file(bare / "instances_train2017.json", ["train0.jpg"])
+    coco_file(bare / "instances_val2017.json", ["val0.jpg"])
+    given = data / "mnt" / "images"
+    plan = plan_import(_request(format="coco", annotations_file=str(bare), image_folder=str(given)))
+    assert [item.make.keywords["image_folder"] for item in plan.items] == [str(given)] * 2  # type: ignore[attr-defined]
+    assert plan.alias_root == str(given), "the folder the images are read from, not the one above the annotations"
+
+
+def test_a_coco_folder_alias_covers_both_the_images_found_and_the_folder_given(data: Path) -> None:
+    annotations = data / "annotations"
+    coco_file(annotations / "instances_train2017.json", ["train0.jpg"])
+    picture(data / "train2017" / "train0.jpg")  # found beside the annotations
+    coco_file(annotations / "instances_val2017.json", ["val0.jpg"])  # none found: the folder given serves it
+    given = data.parent / "elsewhere"
+    plan = plan_import(_request(format="coco", annotations_file=str(annotations), image_folder=str(given)))
+    assert [item.make.keywords["image_folder"] for item in plan.items] == [  # type: ignore[attr-defined]
+        str(data / "train2017"),
+        str(given),
+    ]
+    assert plan.alias_root == str(data.parent), "the folder both share"
+
+
+def test_one_coco_file_in_a_folder_is_named_and_read_as_given(data: Path) -> None:
+    annotations = coco_dataset(data, splits=("train",))
+    plan = plan_import(
+        _request(format="coco", annotations_file=str(annotations), dataset_name="pets", image_folder=str(data / "c"))
+    )
+    assert [(item.dataset, item.make.keywords["image_folder"]) for item in plan.items] == [  # type: ignore[attr-defined]
+        ("pets", str(data / "c"))
+    ]
+    assert plan.alias_root == str(data / "c")
+    suggested = plan_import(_request(format="coco", annotations_file=str(annotations)))
+    assert [(item.dataset, item.make.keywords["image_folder"]) for item in suggested.items] == [  # type: ignore[attr-defined]
+        ("pets_train", str(data / "images" / "train2017"))
+    ]
+    assert suggested.alias_root == str(data / "images" / "train2017")
 
 
 def test_the_sources_a_format_requires_each_have_a_label() -> None:
