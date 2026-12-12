@@ -9,7 +9,7 @@ from typing import Any, ClassVar
 
 from pydantic import BaseModel, Field, field_validator
 from tlc_plugin_sdk.request import RunRequest
-from tlc_plugin_sdk.shared.tables import TableName
+from tlc_plugin_sdk.shared.tables import TableName, TableUrls
 from tlc_plugin_sdk.shared.tables import table_name as name_of
 
 #: How many tables' names the automatic name spells out; a merge of more is named by its first table and a count.
@@ -40,7 +40,7 @@ class MergeRequest(RunRequest):
     tool_title: ClassVar[str] = "Merge tables"
     outputs: ClassVar[Mapping[str, Any]] = {"merged": MergedTable}
 
-    table_urls: list[str] = Field(
+    table_urls: TableUrls = Field(
         description="The tables to merge, two or more, in the order their rows are stacked; a table may be listed "
         "more than once",
         # Said in the tool's schema; refused in this model's own words (_two_or_more).
@@ -56,9 +56,6 @@ class MergeRequest(RunRequest):
     @field_validator("table_urls")
     @classmethod
     def _two_or_more(cls, value: list[str]) -> list[str]:
-        if any(not url for url in value):
-            msg = "Every table needs a URL: remove the empty one"
-            raise ValueError(msg)
         if len(value) < MIN_TABLES:
             msg = "Add another table to merge"
             raise ValueError(msg)

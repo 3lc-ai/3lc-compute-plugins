@@ -186,19 +186,13 @@
     return made;
   }
 
-  function fire(field) {
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    field.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-
-  function plural(n, word) { return n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's'); }
+  var count = API.words.count;
 
   /* ── The metrics: a card each, over the one field that holds the chosen ids ── */
   function chosen() { return metricsField.value.split('\n').filter(Boolean); }
 
   function choose(ids) {
-    metricsField.value = ids.join('\n');
-    fire(metricsField);
+    API.state.set('metric_ids', ids);
   }
 
   // The catalog's ids that `keep` keeps, in the catalog's order.
@@ -287,8 +281,8 @@
   // The new tables: one or two by name, more by their first and last, so that the line stays one line.
   function makes(names, images) {
     var which = names.length > 2
-      ? plural(names.length, 'table') + ', ' + names[0] + ' to ' + names[names.length - 1] : names.join(' and ');
-    return 'Makes ' + which + ': ' + plural(images, 'image') + ' to measure.';
+      ? count(names.length, 'table') + ', ' + names[0] + ' to ' + names[names.length - 1] : names.join(' and ');
+    return 'Makes ' + which + ': ' + count(images, 'image') + ' to measure.';
   }
 
   // What the check found: each table's image columns in its row, also when it refuses the tables, and the tables
@@ -318,11 +312,8 @@
 
   function applyPreset(values) {
     if (opening && edited) return;  // the form came back to a kept page, or was edited, before the bar opened it
-    [[tables, values.table_urls], [metricsField, values.metric_ids && values.metric_ids.join('\n')],
-     [suffixField, values.output_name_suffix]].forEach(function(pair) {
-      if (pair[1] === undefined) return;
-      pair[0].value = pair[1];
-      fire(pair[0]);
+    ['table_urls', 'metric_ids', 'output_name_suffix'].forEach(function(name) {
+      if (values[name] !== undefined) API.state.set(name, values[name]);
     });
   }
 
@@ -347,7 +338,7 @@
   // What the list shows after a preset's name: "6 metrics".
   function presetSummary(values) {
     var n = (values.metric_ids || []).length;
-    return [n ? plural(n, 'metric') : ''];
+    return [n ? count(n, 'metric') : ''];
   }
 
   var presets = _tlcPluginPresets({

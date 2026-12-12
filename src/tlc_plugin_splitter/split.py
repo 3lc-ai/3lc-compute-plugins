@@ -14,7 +14,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from tlc_plugin_sdk.request import RequestProblems
+from tlc_plugin_sdk.request import TRY_AGAIN, RequestProblems
+from tlc_plugin_sdk.words import count
 
 from tlc_plugin_splitter.request import PART_MODES, SplitRequest, SplitTable
 
@@ -27,9 +28,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: What a failed write asks of a person, as the other plugins word it.
-TRY_AGAIN = "try again, and see the Compute Service's log if it fails again"
-
 
 def plan_split(table: Any, request: SplitRequest) -> Plan | WeightPlan:
     """What ``request`` makes of ``table``: a cut into parts, or weight revisions.
@@ -39,10 +37,6 @@ def plan_split(table: Any, request: SplitRequest) -> Plan | WeightPlan:
 
     """
     return plan_parts(table, request) if request.mode in PART_MODES else plan_weights(table, request)
-
-
-def _count(n: int, word: str) -> str:
-    return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
 
 def make_tables(ctx: JobContext, plan: Plan | WeightPlan, write: Callable[[str], SplitTable]) -> list[SplitTable]:
@@ -77,7 +71,7 @@ def summary(plan: Plan | WeightPlan, made: list[SplitTable], stopped: bool = Fal
     A split stopped or failed before its last table says which it made; one stopped too late says so.
     """
     if len(made) < len(plan.planned):
-        listed = ", ".join(f"{t.name} ({_count(t.rows, 'row')})" for t in made)
+        listed = ", ".join(f"{t.name} ({count(t.rows, 'row')})" for t in made)
         message = f"Made {len(made)} of {len(plan.planned)} tables: {listed}. "
         message += f"{failed} failed." if failed else "The split was stopped."
     elif stopped:
@@ -143,7 +137,7 @@ class Plan:
     def message(self, made: list[SplitTable]) -> str:
         """The job's sentence: the rows (and groups) each part got."""
         parts = ", ".join(
-            f"{t.name}: {_count(t.rows, 'row')}" + (f" ({_count(t.groups, 'group')})" if t.groups else "") for t in made
+            f"{t.name}: {count(t.rows, 'row')}" + (f" ({count(t.groups, 'group')})" if t.groups else "") for t in made
         )
         return f"Split {self.rows} rows into {parts}."
 

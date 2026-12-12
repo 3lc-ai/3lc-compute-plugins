@@ -169,10 +169,6 @@
   var API = window.PLUGIN_API;
   function byId(id) { return document.getElementById(id); }
   function each(list, fn) { Array.prototype.forEach.call(list, fn); }
-  function fire(field) {
-    field.dispatchEvent(new Event('input', {bubbles: true}));
-    field.dispatchEvent(new Event('change', {bubbles: true}));
-  }
 
   var tableField = byId('exporter-table-url');
   var formatField = byId('exporter-format');
@@ -217,8 +213,7 @@
         outputField.value = value.slice(0, -was.length) + ext;
       }
     });
-    formatField.value = format;
-    fire(formatField);
+    API.state.set('format', format);
   }
 
   // ── The columns: the ticks in one field, drawn as a list of the table's columns ──
@@ -226,9 +221,8 @@
 
   // Tick `names` for the table in the field.
   function choose(names) {
-    columnsField.value = names.join('\n');
     columnsFor.value = tableNow();
-    fire(columnsField);
+    API.state.set('columns', names);
   }
 
   function listedNames(keep) {

@@ -98,7 +98,7 @@
   }
 
   // ── What a merge would make: Merge's own check of the fields, as the job will run it ──
-  function plural(n, word) { return n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's'); }
+  var count = API.words.count;
 
   var checkBox = document.getElementById('merger-check');
   var factsLine = document.getElementById('merger-facts');
@@ -119,7 +119,7 @@
     nameField.placeholder = made['table name'] || NO_NAME;
     factsLine.textContent = made.rows == null ? ''
       : 'Makes ' + made.project + ' / ' + made.dataset + ' / ' + made['table name'] + ': ' +
-        plural(made.rows, 'row') + '.';
+        count(made.rows, 'row') + '.';
   }
 
   // A table the check could not open (its rows are null) says so in its row; the list counts the others' rows.
@@ -140,7 +140,7 @@
     if (verdict && verdict.ok) {
       var n = list.value.length;
       box('merger-compat-ok', '✓ ' + (n === 2 ? 'Both tables have' : 'All ' + n + ' tables have') + ' the same ' +
-        plural(facts.columns, 'column'));
+        count(facts.columns, 'column'));
     } else if (verdict && lacking && lacking.length) {
       box('merger-compat-err', '✗ Columns not in every table:').appendChild(grid(lacking));
     }

@@ -10,7 +10,7 @@ from typing import Any, ClassVar
 
 from pydantic import BaseModel, Field, field_validator
 from tlc_plugin_sdk.request import RunRequest
-from tlc_plugin_sdk.shared.tables import TableName, table_label
+from tlc_plugin_sdk.shared.tables import TableName, TableUrls, table_label
 from tlc_plugin_sdk.shared.url_utils import normalize_url
 
 from tlc_plugin_image_metrics.metrics import ALL_METRIC_IDS, CATEGORIES, METRIC_BY_ID, METRICS, RECOMMENDED
@@ -47,7 +47,7 @@ class ImageMetricsRequest(RunRequest):
     tool_title: ClassVar[str] = "Measure image quality"
     outputs: ClassVar[Mapping[str, Any]] = {"tables": list[MeasuredTable]}
 
-    table_urls: list[str] = Field(
+    table_urls: TableUrls = Field(
         description="The tables whose images to measure, each listed once",
         # Said in the tool's schema; refused in this model's own words (_listed_once).
         json_schema_extra={"minItems": 1},
@@ -81,9 +81,6 @@ class ImageMetricsRequest(RunRequest):
     def _listed_once(cls, value: list[str]) -> list[str]:
         if not value:
             msg = "Add a table whose images to measure"
-            raise ValueError(msg)
-        if any(not url for url in value):
-            msg = "Every table needs a URL: remove the empty one"
             raise ValueError(msg)
         if len({normalize_url(url) for url in value}) < len(value):
             msg = "List each table once: remove the repeat"

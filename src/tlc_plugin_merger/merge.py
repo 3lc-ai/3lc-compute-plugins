@@ -13,7 +13,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from tlc_plugin_sdk.request import RequestProblems
+from tlc_plugin_sdk.request import TRY_AGAIN, RequestProblems
 from tlc_plugin_sdk.shared.tables import open_table
 from tlc_plugin_sdk.shared.tables import table_name as name_of
 
@@ -67,7 +67,7 @@ class Plan:
             )
         except Exception:
             logger.exception("Merge failed")
-            ctx.fail("The tables could not be merged: try again, and see the Compute Service's log if it fails again")
+            ctx.fail(f"The tables could not be merged: {TRY_AGAIN}")
         made = MergedTable(name=name_of(str(merged.url)), url=str(merged.url), rows=sum(self.rows))
         logger.info("Merged %d tables -> %s", len(self.tables), merged.url)
         return made

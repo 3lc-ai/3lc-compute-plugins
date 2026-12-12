@@ -17,9 +17,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from tlc_plugin_sdk.request import Checked, RequestProblems
+from tlc_plugin_sdk.request import TRY_AGAIN, Checked, RequestProblems
 from tlc_plugin_sdk.shared.tables import open_table
 from tlc_plugin_sdk.shared.url_utils import get_url_column_names, is_url, join_path_or_url, name_of
+from tlc_plugin_sdk.words import count
 
 from tlc_plugin_exporter.request import FORMATS, Exported, ExportRequest
 
@@ -30,8 +31,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: What a failed write asks of a person, as the other plugins word it.
-TRY_AGAIN = "try again, and see the Compute Service's log if it fails again"
 #: The formats that write the table's columns, one line per row.
 TABULAR = frozenset({"csv", "xlsx"})
 #: The formats tlc writes, from the table's annotations.
@@ -48,10 +47,6 @@ _EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,6}$")
 #: The facts of the target: what is written, the folders a YOLO export writes in it, and whether the file is uploaded
 #: once written (a CSV or Excel file for a bucket).
 WRITES, FOLDERS, UPLOADED = "writes", "folders", "uploaded after writing"
-
-
-def _count(n: int, word: str) -> str:
-    return f"{n:,} {word}" if n == 1 else f"{n:,} {word}s"
 
 
 def suggested_stem(project: str, dataset: str, table: str) -> str:
@@ -237,7 +232,7 @@ class Plan:
     def summary(self, made: Exported, stopped: bool = False) -> dict[str, Any]:
         """The job's summary: what was written where, and the table's rows; one stopped too late says so."""
         if made.rows is not None:
-            what = f"Exported {_count(made.rows, 'row')} and {_count(len(self.columns), 'column')}"
+            what = f"Exported {count(made.rows, 'row')} and {count(len(self.columns), 'column')}"
         elif self.request.format == "yolo":
             what = f"Exported the table as the YOLO {self.request.split} split"
         else:

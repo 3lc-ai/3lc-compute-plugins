@@ -218,7 +218,7 @@
   modeField.addEventListener('change', showHelp);
 
   // ── What a split would make: Split's own check of the fields, as the job will run it ──
-  function plural(n, word) { return n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's'); }
+  var count = window.PLUGIN_API.words.count;
 
   // What the empty name field says while no check holds.
   var NO_NAME = nameField.placeholder;
@@ -227,7 +227,7 @@
   // end in their counts, which are their rows).
   function makes(parts) {
     var names = Object.keys(parts);
-    if (names.length === 1) return 'Makes ' + names[0] + ': ' + plural(parts[names[0]], 'row') + '.';
+    if (names.length === 1) return 'Makes ' + names[0] + ': ' + count(parts[names[0]], 'row') + '.';
     return 'Makes ' + names.length + ' revisions, ' + names[0] + ' to ' + names[names.length - 1] + '.';
   }
 
@@ -236,16 +236,16 @@
     var parts = facts.parts || {};
     var groups = facts.groups || {};
     Object.keys(sliders).forEach(function(name) {
-      var count = document.getElementById('splitter-' + name + '-rows'), n = parts[name];
-      count.textContent = n == null ? ''
-        : plural(n, 'row') + (groups[name] != null ? ', ' + plural(groups[name], 'group') : '');
+      var cell = document.getElementById('splitter-' + name + '-rows'), n = parts[name];
+      cell.textContent = n == null ? ''
+        : count(n, 'row') + (groups[name] != null ? ', ' + count(groups[name], 'group') : '');
     });
     nameField.placeholder = facts['table name'] || facts['table names start with'] || NO_NAME;
     var line = '';
     if (facts.rows != null) {
-      line = 'The table has ' + plural(facts.rows, 'row') + '.';
+      line = 'The table has ' + count(facts.rows, 'row') + '.';
       if (facts['label column']) line += ' Stratified by ' + facts['label column'] + '.';
-      if (facts['weighted rows'] != null) line += ' ' + plural(facts['weighted rows'], 'row') + ' weighted. ' + makes(parts);
+      if (facts['weighted rows'] != null) line += ' ' + count(facts['weighted rows'], 'row') + ' weighted. ' + makes(parts);
     }
     factsLine.textContent = line;
   }

@@ -15,9 +15,10 @@ from typing import TYPE_CHECKING, Any
 
 from PIL import UnidentifiedImageError
 from tlc_plugin_sdk import JobFailed
-from tlc_plugin_sdk.request import RequestProblems
+from tlc_plugin_sdk.request import TRY_AGAIN, RequestProblems
 from tlc_plugin_sdk.shared.tables import open_table
 from tlc_plugin_sdk.shared.tables import table_name as name_of
+from tlc_plugin_sdk.words import count
 
 from tlc_plugin_image_metrics.metrics import compute_metrics_for_image
 from tlc_plugin_image_metrics.request import ImageMetricsRequest, MeasuredTable
@@ -35,8 +36,6 @@ METRIC_IDS = "metric_ids"
 MAX_WORKERS = 8
 #: How many images are measured between two progress reports.
 PROGRESS_EVERY = 10
-#: What a failure of the service's own asks a person to do.
-TRY_AGAIN = "try again, and see the Compute Service's log if it fails again"
 #: How many rows the summary names for each reason images could not be read; the rest are counted.
 NAMED_ROWS = 5
 #: Why an image could not be read, for the errors that say it; any other reads as NOT_READ.
@@ -46,10 +45,6 @@ REASONS: tuple[tuple[type[Exception], str], ...] = (
     (UnidentifiedImageError, "not an image"),
 )
 NOT_READ = "could not be read"
-
-
-def _count(n: int, word: str) -> str:
-    return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
 
 @dataclass
@@ -245,7 +240,7 @@ class Plan:
                     if done % PROGRESS_EVERY == 0 or done == listed.images:
                         ctx.progress(
                             percent=round(100 * (measured + done) / self.images, 1),
-                            label=f"{listed.name}: {done} of {_count(listed.images, 'image')}",
+                            label=f"{listed.name}: {done} of {count(listed.images, 'image')}",
                         )
             if listed.rows and unread == listed.rows:
                 ctx.fail(
@@ -279,8 +274,8 @@ class Plan:
 
     def message(self, made: list[MeasuredTable]) -> str:
         """The job's sentence: the images measured, with how many metrics, into which tables."""
-        metrics = _count(len(self.request.metric_ids), "metric")
-        return f"Measured {_count(self.images, 'image')} with {metrics}: {', '.join(t.name for t in made)}."
+        metrics = count(len(self.request.metric_ids), "metric")
+        return f"Measured {count(self.images, 'image')} with {metrics}: {', '.join(t.name for t in made)}."
 
     def summary(self, done: list[Measured], stopped: bool = False, failed: str = "") -> dict[str, Any]:
         """The job's summary: what it measured, and which images of each table could not be read, and why.
