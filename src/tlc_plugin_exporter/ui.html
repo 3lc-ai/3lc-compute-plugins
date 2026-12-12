@@ -87,7 +87,7 @@
       <div id="exporter-details" data-modes="yolo coco csv xlsx">
         <div class="form-group exporter-destination">
           <label class="form-label required" for="exporter-output-path">Output Path</label>
-          <input type="text" id="exporter-output-path" name="output_path" class="form-control" style="flex:1"
+          <input type="text" id="exporter-output-path" name="output_path" class="form-control" style="flex:1" required
                  placeholder="Folder or file to write to, or a bucket URL">
           <div class="form-help" data-modes="yolo">A folder, on the machine the export runs on or in a bucket: the dataset's YAML, images and labels go in it.</div>
           <div class="form-help" data-modes="coco">A file, or a folder to write annotations.json in, on the machine the export runs on or in a bucket.</div>

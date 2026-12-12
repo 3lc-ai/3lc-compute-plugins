@@ -69,7 +69,8 @@ class ExportRequest(RunRequest):
     format: Format = Field(description="What to write; see the formats above")
     output_path: str = Field(
         "",
-        description="Where to write, required: an absolute path on the machine the export runs on, or a bucket URL. "
+        json_schema_extra={"start_only": "Choose a folder or a file to write the export to"},
+        description="Where to write: an absolute path on the machine the export runs on, or a bucket URL. "
         "For csv, xlsx and coco a file ending in .csv, .xlsx or .json, or a folder to write export.csv, export.xlsx "
         "or annotations.json in; for yolo a folder whose name has no dot",
     )

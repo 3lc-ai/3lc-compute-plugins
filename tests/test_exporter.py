@@ -292,6 +292,26 @@ def test_the_check_says_what_a_csv_export_writes(monkeypatch: pytest.MonkeyPatch
     assert _plan(format="xlsx", output_path=str(tmp_path / "x.xlsx")).facts()["writes"] == str(tmp_path / "x.xlsx")
 
 
+def test_the_check_answers_before_the_output_is_chosen_and_a_start_asks_for_it(table: _Table) -> None:
+    """The check opens the table while the output is still empty, so the chooser can suggest a name; only a start
+    needs the output."""
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness:
+        heard = harness.post("/check", json_body={"table_url": URL, "format": "csv"}).json()
+    choose = "Choose a folder or a file to write the export to"
+    assert (heard["ok"], heard["problems"], heard["facts"]) == (
+        False,
+        [{"field": "output_path", "message": choose}],
+        {"rows": 3},
+    )
+    assert heard["page"]["suggested name"] == "proj-ds-train.csv"
+    assert _run({"table_url": URL, "format": "csv"})[-1] == {
+        "event": "error",
+        "message": f"output_path: {choose}",
+        "job_id": "job-1",
+    }
+    assert table.exports == []
+
+
 @pytest.mark.parametrize(
     ("format_name", "output", "writes", "uploaded"),
     [
@@ -332,7 +352,6 @@ def test_a_table_that_cant_be_opened_is_refused(table: _Table) -> None:
 @pytest.mark.parametrize(
     ("fields", "field", "message"),
     [
-        ({"format": "csv"}, "output_path", "Choose a folder or a file to write the export to"),
         (
             {"format": "yolo", "output_path": "/exports/x.csv"},
             "output_path",
@@ -770,7 +789,7 @@ def test_the_page_lists_the_columns_and_starts_an_export(monkeypatch: pytest.Mon
         assert shown["ticked"] == ["image", "label", "boxes", "weight"], "every column but the embeddings"
         assert shown["count"] == "4 / 5 columns selected"
         assert shown["shown"] == ["table_url", "output_path", "separator", "weight_threshold"]
-        page.frame.wait_for_function(WAITS_FOR, arg="Output Path: Choose a folder or a file to write the export to")
+        page.frame.wait_for_function(WAITS_FOR, arg="Fill in Output Path to enable Export.")
         assert shown["buttons"] == ["", ""]
 
         page.set("#exporter-output-path", "s3://b/exports/")
@@ -946,7 +965,7 @@ def test_the_chooser_suggests_a_name_for_the_table_and_the_format(
         page.set("#exporter-table-url", URL)
         for format_name, name in [("csv", "proj-ds-train.csv"), ("xlsx", "proj-ds-train.xlsx"), ("yolo", "proj-yolo")]:
             page.frame.click(f'[data-format="{format_name}"]')
-            page.frame.wait_for_function(WAITS_FOR, arg="Output Path: Choose a folder or a file to write the export to")
+            page.frame.wait_for_function("() => !PLUGIN_API.state.checking()")
             page.frame.click("#exporter-output-path-ds-browse-btn")
             page.frame.wait_for_function(NAME_BOX + f" === '{name}'")
         assert page.errors == []

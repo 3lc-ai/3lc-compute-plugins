@@ -199,7 +199,10 @@ class Plan:
 
     def facts(self) -> dict[str, Any]:
         """What a person reads of the export: the table's rows, and what is written."""
-        facts: dict[str, Any] = {"rows": len(self.table), WRITES: self.target}
+        facts: dict[str, Any] = {"rows": len(self.table)}
+        if not self.target:
+            return facts
+        facts[WRITES] = self.target
         if self.request.format == "yolo":
             split = self.request.split
             images = [f"images/{split}"] if self.request.image_strategy != "ignore" else []
@@ -357,13 +360,11 @@ def plan_export(request: ExportRequest) -> Plan:
     if name in TABULAR:
         _refuse_columns_not_in(columns, request.columns, drawn)
     output = request.output_path
-    if not output:
-        msg = "Choose a folder or a file to write the export to"
-        raise RequestProblems.one(msg, "output_path", page=drawn)
-    if name == "yolo":
+    if name == "yolo" and output:
         _refuse_what_yolo_cant_write(request, drawn)
     chosen = (request.columns or columns) if name in TABULAR else []
-    return Plan(request=request, table=table, target=_target(output, name), columns=chosen, drawn=drawn)
+    target = _target(output, name) if output else ""
+    return Plan(request=request, table=table, target=target, columns=chosen, drawn=drawn)
 
 
 def _refuse_what_tlc_cant_export(table: Any, format_name: str, drawn: dict[str, Any]) -> None:

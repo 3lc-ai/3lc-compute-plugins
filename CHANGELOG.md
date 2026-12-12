@@ -97,8 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Export waits for what an export needs, and says so.** It stays disabled until there is a table, a
   format, an output path and, for CSV and Excel, a ticked column, and while Export refuses the form; the
   line under it and its tooltip name the first thing missing ("Choose an export format to enable Export.",
-  "Output Path: Choose a folder or a file to write the export to", "Tick at least one column to enable
-  Export."), and say to wait while the table's columns are listed. A click no longer reports a missing
+  "Fill in Output Path to enable Export.", "Tick at least one column to enable Export."), and say to wait
+  while the table's columns are listed. A click no longer reports a missing
   field afterwards.
 - **Export's Select all and Deselect all** are disabled until the table's columns are listed, and
   while they would change nothing ("Nothing to deselect: no column is ticked."), saying so in their

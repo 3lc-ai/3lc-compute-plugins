@@ -24,7 +24,8 @@
           },
           "output_path": {
             "default": "",
-            "description": "Where to write, required: an absolute path on the machine the export runs on, or a bucket URL. For csv, xlsx and coco a file ending in .csv, .xlsx or .json, or a folder to write export.csv, export.xlsx or annotations.json in; for yolo a folder whose name has no dot",
+            "description": "Where to write: an absolute path on the machine the export runs on, or a bucket URL. For csv, xlsx and coco a file ending in .csv, .xlsx or .json, or a folder to write export.csv, export.xlsx or annotations.json in; for yolo a folder whose name has no dot",
+            "start_only": "Choose a folder or a file to write the export to",
             "type": "string"
           },
           "columns": {
@@ -73,7 +74,8 @@
         },
         "required": [
           "table_url",
-          "format"
+          "format",
+          "output_path"
         ],
         "type": "object"
       },
