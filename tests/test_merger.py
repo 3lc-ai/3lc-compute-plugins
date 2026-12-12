@@ -236,22 +236,22 @@ def test_columns_that_are_not_in_every_table_are_named_with_the_tables_that_lack
             "z (not in table 3, 4), w (not in table 1, 2, 4)",
         }
     ], "in the order the tables first name them"
-    assert refusal.facts == {
-        "rows per table": [1, 2, 3, 4],
+    assert refusal.facts == {"rows per table": [1, 2, 3, 4]}
+    assert refusal.page == {
         "columns not in every table": [
             {"column": "z", "not in table": [3, 4]},
             {"column": "w", "not in table": [1, 2, 4]},
         ],
-    }
+    }, "for the page's grid, not the approval card: a wide table differs in many"
 
 
-def test_a_refusal_names_a_few_columns_and_counts_the_rest_and_its_facts_hold_them_all(
+def test_a_refusal_names_a_few_columns_and_counts_the_rest_and_the_page_gets_them_all(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _fake_tlc(monkeypatch, _Table(A, columns=tuple("abcdefgh")), _Table(B, columns=("a",)))
     refusal = _refusal(_request())
     assert refusal.problems[0]["message"].endswith("f (not in table 2), and 2 more")
-    assert [c["column"] for c in refusal.facts["columns not in every table"]] == list("bcdefgh")
+    assert [c["column"] for c in refusal.page["columns not in every table"]] == list("bcdefgh")
 
 
 def test_columns_of_one_name_and_another_kind_are_refused_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -316,10 +316,8 @@ def test_the_check_answers_a_refusal_with_what_it_found(monkeypatch: pytest.Monk
         differ = harness.post("/check", json_body={"table_urls": [A, B]}).json()
         unopened = harness.post("/check", json_body={"table_urls": [A, C]}).json()
     assert differ["ok"] is False
-    assert differ["facts"] == {
-        "rows per table": [10, 5],
-        "columns not in every table": [{"column": "label", "not in table": [2]}],
-    }
+    assert differ["facts"] == {"rows per table": [10, 5]}
+    assert differ["page"] == {"columns not in every table": [{"column": "label", "not in table": [2]}]}
     assert unopened["facts"] == {"rows per table": [10, None]}
 
 

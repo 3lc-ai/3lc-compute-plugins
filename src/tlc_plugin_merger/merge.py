@@ -91,9 +91,9 @@ def plan_merge(request: MergeRequest) -> Plan:
     """Open the tables of ``request`` and decide where their rows go.
 
     Every listed table is opened before anything is refused, each URL once. A refusal about the tables carries
-    what was found for the page: ``rows per table`` (``None`` for a table that can't be opened) and, when the
-    columns differ, ``columns not in every table``: each such column, in the order the tables first name it, with
-    the positions in the list (from 1) of the tables that lack it.
+    what was found: the fact ``rows per table`` (``None`` for a table that can't be opened) and, when the columns
+    differ, for the page's grid alone, ``columns not in every table``: each such column, in the order the tables first
+    name it, with the positions in the list (from 1) of the tables that lack it. The sentence names the first few.
 
     Raises:
         RequestProblems: When a table can't be opened, the tables' columns differ or hold different kinds of
@@ -112,10 +112,10 @@ def plan_merge(request: MergeRequest) -> Plan:
     tables = [table for table in read if table is not None]
     lacking = _not_in_every_table([table.columns for table in tables])
     if lacking:
-        found["columns not in every table"] = [
-            {"column": column, "not in table": positions} for column, positions in lacking
-        ]
-        raise RequestProblems.one(_columns_differ(lacking), TABLES, facts=found)
+        grid = [{"column": column, "not in table": positions} for column, positions in lacking]
+        raise RequestProblems.one(
+            _columns_differ(lacking), TABLES, facts=found, page={"columns not in every table": grid}
+        )
     _refuse_other_kinds([table.table for table in tables], found)
     first = tables[0].table
     project, dataset = first.project_name, request.dataset_name or first.dataset_name

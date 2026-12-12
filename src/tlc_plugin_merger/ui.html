@@ -112,7 +112,7 @@
     if (verdict || listed !== drawnFor) {
       drawnFor = verdict ? listed : null;
       drawRows(facts['rows per table']);
-      drawCheck(verdict, facts);
+      drawCheck(verdict, facts, (verdict && verdict.page) || {});
     }
     var made = verdict && verdict.ok ? facts : {};
     datasetField.placeholder = made.dataset || NO_DATASET;
@@ -141,9 +141,9 @@
 
   // Under the list: that the columns match, or a grid of the columns that are not in every table. Any other
   // refusal is said by the line under Merge Tables alone.
-  function drawCheck(verdict, facts) {
+  function drawCheck(verdict, facts, drawn) {
     checkBox.textContent = '';
-    var lacking = facts['columns not in every table'];
+    var lacking = drawn['columns not in every table'];
     if (verdict && verdict.ok) {
       var n = list.value.length;
       box('merger-compat-ok', '✓ ' + (n === 2 ? 'Both tables have' : 'All ' + n + ' tables have') + ' the same ' +
