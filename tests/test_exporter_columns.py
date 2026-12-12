@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from tlc_plugin_exporter import _classify_column_type
+from tlc_plugin_exporter.export import _classify_column_type
 
 
 class _FakeSchema:

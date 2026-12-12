@@ -45,13 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CSV/Excel Import counts all of a column's unique values. The count stopped at 200, so a larger column's
   "unique values will be auto-mapped" line was wrong.
 
+- An Excel export of a text with a control character (a bell, an escape) leaves the character out. The export
+  failed on it, the same way every time.
+
 - Merge and Export no longer report a stopped job as finished. A merge or export stopped before it ran says it
   was cancelled (an export killed partway says its output may hold part of the export), and one stopped too
   late to prevent its output says it finished before it could be stopped. A merge stopped while its tables load
   now writes nothing. Before, Merge said "Merge complete." and Export "Export completed." for every stop.
-
-- Export says "Exporting…" again for every export after the first, until the export's first progress
-  label. The status line was cleared when an export ended and stayed empty for the next one.
 
 - CSV/Excel Import hands uploaded bytes directly to isolated job processes on the same machine,
   so concurrent imports keep working without routing file contents through another node.
@@ -83,21 +83,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   table fields.
 - **Export's Output Path is a Save dialog that knows the table and the format.** For CSV, Excel and COCO
   the chooser's name box starts with a name made from the table (`TestCoco-train.csv`: project, dataset
-  and table joined with `-`, repeats and `initial` dropped; `/columns` sends it as `suggested_stem`), Save
+  and table joined with `-`, repeats and `initial` dropped; Export's check sends it as `suggested name`), Save
   picks `<folder>/<name>`, a typed name without the extension gets it, and a click on an existing file
   names it ("Replaces …"). For YOLO, which writes a folder, the box names a new folder, `<project>-yolo`,
   one per project so train and val export into the same dataset. A line under the field says what the
-  export writes, as the server reads the value; a value named for the format before follows a switch to
-  another file format (`x.csv` → `x.xlsx`); a YOLO value with an extension disables Export with "Choose a
-  folder, not a file, to enable Export."; the help text says what each format needs; and the chooser, if
-  open, follows a format switch.
+  export writes, as the export reads the value; a value named for the format before follows a switch to
+  another file format (`x.csv` → `x.xlsx`); a YOLO value with an extension disables Export with "Output
+  Path: A YOLO export writes a folder: choose a folder, not a file"; and the help text says what each format
+  needs.
 
 #### Actions that cannot run yet
 
-- **Export waits for what an export needs, and says so.** It stays disabled until there is a table, an
-  output path and, for CSV and Excel, a ticked column; the line under it and its tooltip name the first
-  thing missing ("Tick at least one column to enable Export."), and say to wait while the table's
-  columns are listed or while an export runs. A click no longer reports a missing field afterwards.
+- **Export waits for what an export needs, and says so.** It stays disabled until there is a table, a
+  format, an output path and, for CSV and Excel, a ticked column, and while Export refuses the form; the
+  line under it and its tooltip name the first thing missing ("Choose an export format to enable Export.",
+  "Output Path: Choose a folder or a file to write the export to", "Tick at least one column to enable
+  Export."), and say to wait while the table's columns are listed. A click no longer reports a missing
+  field afterwards.
 - **Export's Select all and Deselect all** are disabled until the table's columns are listed, and
   while they would change nothing ("Nothing to deselect: no column is ticked."), saying so in their
   tooltips.
@@ -148,10 +150,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Importer references existing data without relocating it.** Regular and CSV imports no longer offer or perform permanent copies. Put data where the project can read it first (Storage copies between buckets; a local folder is uploaded with a tool such as `aws s3 sync`), then import from that source.
 - **Exporter: a bucket URL from its own picker is a valid destination.** The output picker offered
-  buckets, but the export refused any URL ("Path must be absolute"). A bucket export is now written
-  to a local scratch folder and uploaded under the URL — a file URL (`…/export.csv`) names the
-  file, anything else is the prefix — with upload progress on the job, existing objects
-  overwritten as local files are. The never-sent `alias_overrides` body key is no longer read; the
+  buckets, but the export refused any URL ("Path must be absolute"). An export to a bucket now goes
+  there: tlc writes a COCO file or a YOLO dataset in the bucket as it does on disk, and a CSV or Excel
+  file is written to a local scratch folder and uploaded under the URL — a file URL (`…/export.csv`)
+  names the file, anything else is the prefix — replacing an object of that name. The never-sent `alias_overrides` body key is no longer read; the
   SDK worker applies the host's `_alias_overrides` around the job.
 - **Importer: a CSV import aimed at a GPU node says why it cannot run there.** The uploaded file is
   held by the importer's worker on the computer it was uploaded to, so a node run failed with "File
@@ -226,6 +228,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   import (`format: "csv"`) runs only from the wizard, whose upload it needs: the tool refuses it.
 - **Import needs Compute Service 1.3 and Hub 1.3** (`min_service_version`, `min_frontend_version`), which
   serve the check, the start button and the job list.
+
+#### Export: one request, one job
+
+- **Export's page, its job and its MCP tool take one request.** The fields are those of `ExportRequest`:
+  `table_url`, `format` (`yolo`, `coco`, `csv`, `xlsx`), `output_path`, `columns` (CSV and Excel, in the
+  order written; the page keeps them as text, one per line; empty is every column), `separator` (CSV),
+  `split` and `image_strategy` (YOLO), and `weight_threshold`. A value left in a field the chosen format
+  doesn't use is ignored; a key the request doesn't have is refused. The `export_table` MCP tool
+  (`mcp-tools.json`, written from the model) takes the same arguments, and the job reports what it wrote as
+  the `exported` output (the format, the file or YOLO's folder, the rows written).
+- **Export checks the form as the job will.** As the form changes, the page asks Export what the export
+  would write (`PLUGIN_API.state.check`): the table's columns for the column list (also of a table without
+  rows, whose list used to be empty), the name the output chooser suggests, and the file or folder written,
+  for the line under Output Path (a YOLO export's names `labels/<split>` alone when its images are ignored). What can't be exported is said by Export, in the words the job and the
+  tool use: a COCO or YOLO export of a table without boxes, segmentation or keypoints, or with more than one
+  annotation column ("Export Format: The table has no boxes, segmentation or keypoints to export as COCO:
+  choose CSV or Excel"), a column the table doesn't have, an empty output, and a YOLO output that names a
+  file, or a folder whose name has a dot, which tlc's YOLO export reads as a file and refuses (the chooser
+  suggests `v1_5-yolo` for the project `v1.5`, where it suggested `v1.5-yolo`), and symlinks to a bucket.
+  The job checks the same before it writes anything. The `/formats`, `/columns`, `/compute` and
+  `/execute` routes are gone, and so is the `export_result` event: the formats are in the page as it is
+  served. The options are headed "Options", where the heading named the format ("CSV Options"). Export and
+  the line under it are in view before a format is chosen, saying what Export waits for; they came with the
+  format's fields. The catalog says Export writes CSV, XLSX, YOLO or COCO, without "and other formats".
+- **Export lists its jobs under the form.** The exports under way and the last that ended, whoever started
+  them, each with its progress, what it wrote, Open (the project) and Stop, titled by the table and the
+  format (`cats/train · CSV`). Export starts an export and is ready for the next. The result box, its
+  details (the path, the rows, the columns, the split), the spinner and the status line under the button
+  are gone. The job says what it wrote in one sentence: "Exported 120 rows and 4 columns to
+  /data/export.csv." where it said "Exported 120 rows to CSV at /data/export.csv", "Exported the table as
+  the YOLO val split to …" for "Exported to YOLO format at …", "Exported the table as COCO to …" for
+  "Exported to COCO JSON at …"; Details gives the table's rows. One stopped or failed while it writes says
+  its output may hold part of the export. A write or an upload that fails no longer shows the error's text:
+  it says to try again and points to the Compute Service's log.
+- **A YOLO export replaces the split it writes.** An export of a split the folder already holds replaces it,
+  where it failed; the other splits in the folder stay.
+- **Export stays as it was while you are elsewhere in the Hub.** Export asks to be kept (`[ui] capabilities
+  = ["keep"]`): the table, the format, the output, the ticked columns and the options are there when you
+  come back, also after a reload; Reset in its heading starts it over.
+- **Export needs Compute Service 1.3.0 and Hub 1.3.0** (`min_service_version`, `min_frontend_version`),
+  which serve the check, the start button and the job list, and plugin SDK 0.8 in its environment
+  (`RunRequest`, `ctx.request` and `ctx.output`, the `exporter` extra).
 
 #### Other changes
 
@@ -354,10 +398,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   removed; before, it vanished from the list with a message that went after five seconds. A URL can now be
   pasted; before, the picker was the only way in. Image Metrics now needs Hub 1.3.0 and Compute Service 1.3.0.
 
-- **Run results can be closed, and look the same in every plugin.** Import, Export, Merge and Split
-  draw their result with the Hub's shared result box (`PLUGIN_API.showResult`), which has a close
-  button (✕). On a frontend that predates the shared box, the result shows its message
-  and links without the details or the close button.
 - **Importer: no Hugging Face dependencies.** Its extra no longer installs `datasets` and `transformers`,
   which nothing in the importer used. Its descriptions name the formats it imports (CSV, Excel, COCO, YOLO,
   image folders) instead of Parquet and Hugging Face, which it never read; Hugging Face imports are the

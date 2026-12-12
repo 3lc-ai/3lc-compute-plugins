@@ -42,6 +42,8 @@ importer = [
 ]
 exporter = [
     "openpyxl>=3.1",
+    # `RunRequest` and `ctx.request` (what an export runs with), `ctx.output` (what it reports): SDK 0.8.
+    "3lc-compute-plugin-sdk>=0.8.0.dev0",
 ]
 merger = [
     # `RunRequest` and `ctx.request` (what a merge runs with), `ctx.output` (the table it reports): SDK 0.8.

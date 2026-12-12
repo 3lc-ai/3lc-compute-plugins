@@ -99,6 +99,7 @@ dependencies = [
 
 [package.optional-dependencies]
 exporter = [
+    { name = "3lc-compute-plugin-sdk" },
     { name = "openpyxl" },
 ]
 image-metrics = [
@@ -107,6 +108,7 @@ image-metrics = [
     { name = "pillow" },
 ]
 importer = [
+    { name = "3lc-compute-plugin-sdk" },
     { name = "numpy" },
     { name = "openpyxl" },
     { name = "pillow" },
@@ -133,7 +135,9 @@ dev = [
 requires-dist = [
     { name = "3lc", specifier = ">=3.5.0.dev0,<4.0.0", index = "https://pypi.3lc.ai/repositories/prereleases/" },
     { name = "3lc-compute-plugin-sdk", specifier = ">=0.7.0.dev0,<0.9.0", index = "https://pypi.3lc.ai/repositories/prereleases/" },
+    { name = "3lc-compute-plugin-sdk", marker = "extra == 'exporter'", specifier = ">=0.8.0.dev0", index = "https://pypi.3lc.ai/repositories/prereleases/" },
     { name = "3lc-compute-plugin-sdk", marker = "extra == 'image-metrics'", specifier = ">=0.8.0.dev0", index = "https://pypi.3lc.ai/repositories/prereleases/" },
+    { name = "3lc-compute-plugin-sdk", marker = "extra == 'importer'", specifier = ">=0.8.0.dev0", index = "https://pypi.3lc.ai/repositories/prereleases/" },
     { name = "3lc-compute-plugin-sdk", marker = "extra == 'merger'", specifier = ">=0.8.0.dev0", index = "https://pypi.3lc.ai/repositories/prereleases/" },
     { name = "3lc-compute-plugin-sdk", marker = "extra == 'splitter'", specifier = ">=0.8.0.dev0", index = "https://pypi.3lc.ai/repositories/prereleases/" },
     { name = "numpy", marker = "extra == 'image-metrics'" },
