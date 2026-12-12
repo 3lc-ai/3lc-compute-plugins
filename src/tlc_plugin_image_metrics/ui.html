@@ -84,10 +84,7 @@
   border: 1px solid var(--border); color: var(--text);
 }
 
-/* One line kept free for Compute Metrics' reason, so the page does not move as it comes and goes. */
-.image-metrics-run-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
-/* One line kept free for what a run would make: it empties after each edit until the check answers again. */
-.image-metrics-facts { min-height: 1lh; }
+.image-metrics-run-why { margin-top: 6px; line-height: 1.5; }
 </style>
 
 <div class="plugin-page plugin-workbench" id="image-metrics-page">
@@ -149,7 +146,7 @@
         <input type="text" id="image-metrics-output-name-suffix" name="output_name_suffix" class="form-control"
                style="font-size:11px">
         <div class="form-help">Each new table is named after its table, a hyphen and this suffix, and numbered when that name is taken.</div>
-        <div class="form-help image-metrics-facts" id="image-metrics-facts"></div>
+        <div class="form-help" id="image-metrics-facts" data-check-room></div>
       </div>
     </div>
     <!-- The preset the form is unchanged from, which the run stamps as used; set as the job starts. -->
@@ -287,12 +284,6 @@
     }
   }
 
-  // Until the check accepts the form again (while it is asked, or while it refuses and nothing is drawn), the facts
-  // line keeps the room it took, so the page holds still. With no table nothing is asked, and the room goes.
-  function keepRoom(line, verdict) {
-    line.style.minHeight = (verdict && verdict.ok) || !tables.value.length ? '' : line.offsetHeight + 'px';
-  }
-
   // The new tables: one or two by name, more by their first and last, so that the line stays one line.
   function makes(names, images) {
     var which = names.length > 2
@@ -311,7 +302,6 @@
     }
     tables.rowDetail = drawRow;  // the list fills every row again
     var line = document.getElementById('image-metrics-facts');
-    keepRoom(line, verdict);
     line.textContent = verdict && verdict.ok ? makes(facts['new tables'], facts.images) : '';
   }
 

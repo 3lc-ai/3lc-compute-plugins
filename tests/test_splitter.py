@@ -524,8 +524,7 @@ def test_the_page_shows_what_a_split_would_make_and_starts_it(monkeypatch: pytes
         assert shown["rows"] == ["74 rows", "21 rows", "10 rows"]
         assert shown["facts"] == "The table has 105 rows."
 
-        page.set("#splitter-mode", "stratified")
-        page.frame.wait_for_function("() => document.querySelector('[data-start]').disabled")
+        page.set("#splitter-mode", "stratified", answered=True)
         refused = "Split: The table has no categorical label column to stratify by: choose random"
         assert page.start_button() == (True, refused, refused)
         shown = page.frame.evaluate(SHOWN)

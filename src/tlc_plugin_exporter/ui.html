@@ -29,10 +29,7 @@
 .exporter-col-actions button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .exporter-col-actions button:disabled { opacity: .5; cursor: not-allowed; }
 .exporter-col-count { font-size: 11px; color: var(--text-muted); margin-left: auto; }
-/* One line kept free for what the export writes, so the page does not move as it first appears. */
-.exporter-writes { min-height: 1lh; }
-/* One line kept free for Export's reason, so the page does not move as it comes and goes. */
-.exporter-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
+.exporter-why { margin-top: 6px; line-height: 1.5; }
 /* The destination and the columns side by side on wide screens. */
 #exporter-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 32px; }
 #exporter-details > * { min-width: 0; grid-column: 1 / -1; }
@@ -96,7 +93,7 @@
           <div class="form-help" data-modes="coco">A file, or a folder to write annotations.json in, on the machine the export runs on or in a bucket.</div>
           <div class="form-help" data-modes="csv">A file, or a folder to write export.csv in, on the machine the export runs on or in a bucket.</div>
           <div class="form-help" data-modes="xlsx">A file, or a folder to write export.xlsx in, on the machine the export runs on or in a bucket.</div>
-          <div class="form-help exporter-writes" id="exporter-writes"></div>
+          <div class="form-help" id="exporter-writes" data-check-room></div>
         </div>
 
         <div class="form-group" id="exporter-columns-group" data-modes="csv xlsx">
@@ -364,13 +361,8 @@
   }
 
   // ── What the check found: the table's columns, the name the output chooser suggests, what is written ──
-  // Until the check accepts the form again, the writes line keeps the room it took, so the page holds still.
-  function keepRoom(el, heard) {
-    el.style.minHeight = (heard && heard.ok) || !tableNow() ? '' : el.offsetHeight + 'px';
-  }
 
   function drawWrites(heard, facts) {
-    keepRoom(writesLine, heard);
     var target = heard && heard.ok ? String(facts.writes || '') : '';
     var later = facts['uploaded after writing'] ? ', written there when the export finishes' : '';
     var folders = facts.folders;

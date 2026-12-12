@@ -43,10 +43,7 @@
   width: var(--splitter-count); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; flex-shrink: 0;
 }
 
-/* One line kept free for Split Table's reason, so the page does not move as it comes and goes. */
-.splitter-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
-/* One line kept free for what a split would make, so the page does not move as it first appears. */
-.splitter-facts { min-height: 1lh; }
+.splitter-why { margin-top: 6px; line-height: 1.5; }
 </style>
 
 <div class="plugin-page plugin-workbench">
@@ -120,7 +117,7 @@
           <label for="splitter-train-slider">Train</label>
           <input type="range" id="splitter-train-slider" name="train_pct">
           <span class="pct-display" id="splitter-train-pct"></span>
-          <span class="row-count" id="splitter-train-rows"></span>
+          <span class="row-count" id="splitter-train-rows" data-check-room></span>
         </div>
 
         <div class="splitter-slider-row">
@@ -128,7 +125,7 @@
           <label for="splitter-val-slider">Validation</label>
           <input type="range" id="splitter-val-slider" name="val_pct">
           <span class="pct-display" id="splitter-val-pct"></span>
-          <span class="row-count" id="splitter-val-rows"></span>
+          <span class="row-count" id="splitter-val-rows" data-check-room></span>
         </div>
 
         <div class="splitter-slider-row">
@@ -136,7 +133,7 @@
           <label for="splitter-test-slider">Test</label>
           <input type="range" id="splitter-test-slider" name="test_pct">
           <span class="pct-display" id="splitter-test-pct"></span>
-          <span class="row-count" id="splitter-test-rows"></span>
+          <span class="row-count" id="splitter-test-rows" data-check-room></span>
         </div>
       </div>
 
@@ -145,7 +142,7 @@
         <input type="number" id="splitter-seed" name="seed" class="form-control" style="max-width:120px" step="1">
         <div class="form-help">The same seed and table make the same split. Change it for another ordering.</div>
       </div>
-      <div class="form-help splitter-facts" id="splitter-facts"></div>
+      <div class="form-help" id="splitter-facts" data-check-room></div>
 
       </div>
       </div><!-- /plugin-form-columns -->
@@ -235,12 +232,6 @@
   // What the empty name field says while no check holds.
   var NO_NAME = nameField.placeholder;
 
-  // Until the check accepts the fields again (while it is asked, or while it refuses and nothing is drawn), what was
-  // drawn from it keeps the room it took, so the page holds still. With no table nothing is asked, and the room goes.
-  function keepRoom(el, verdict) {
-    el.style.minHeight = (verdict && verdict.ok) || !String(tableField.value || '').trim() ? '' : el.offsetHeight + 'px';
-  }
-
   // What the weight modes make: one revision and its rows, or several by their first and last name (a sweep's names
   // end in their counts, which are their rows).
   function makes(parts) {
@@ -255,7 +246,6 @@
     var groups = facts.groups || {};
     Object.keys(sliders).forEach(function(name) {
       var count = document.getElementById('splitter-' + name + '-rows'), n = parts[name];
-      keepRoom(count, verdict);
       count.textContent = n == null ? ''
         : plural(n, 'row') + (groups[name] != null ? ', ' + plural(groups[name], 'group') : '');
     });
@@ -266,7 +256,6 @@
       if (facts['label column']) line += ' Stratified by ' + facts['label column'] + '.';
       if (facts['weighted rows'] != null) line += ' ' + plural(facts['weighted rows'], 'row') + ' weighted. ' + makes(parts);
     }
-    keepRoom(factsLine, verdict);
     factsLine.textContent = line;
   }
 

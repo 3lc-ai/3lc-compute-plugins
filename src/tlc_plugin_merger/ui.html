@@ -7,9 +7,8 @@
 /* A table the check could not open says so in its row of the list. */
 .merger-unread { font-size: 10px; color: var(--error); white-space: nowrap; }
 
-/* Under the list: that the columns match, or which differ. The box holds its children's margins, so the room it
-   keeps while the check is asked is all the room it took. */
-.merger-check { display: flow-root; }
+/* Under the list: that the columns match, or which differ. Empty, it takes no room. */
+#merger-check { min-height: 0; }
 .merger-compat { font-size: 11px; padding: 6px 10px; border-radius: 6px; margin-top: 6px; }
 .merger-compat-ok { background: var(--success-bg); color: var(--success); }
 .merger-compat-err { background: var(--error-bg); color: var(--error); }
@@ -22,10 +21,7 @@
 .merger-grid-has { color: var(--success); font-weight: 700; }
 .merger-grid-lacks { color: var(--text-muted); }
 
-/* One line kept free for Merge Tables' reason, so the page does not move as it comes and goes. */
-.merger-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
-/* One line kept free for what a merge would make: it empties after each edit until the check answers again. */
-.merger-facts { min-height: 1lh; }
+.merger-why { margin-top: 6px; line-height: 1.5; }
 </style>
 
 <div class="plugin-page plugin-workbench">
@@ -48,7 +44,7 @@
       </div>
 
       <!-- What the check found of the tables' columns: that they match, or a grid of those that differ. -->
-      <div id="merger-check" class="merger-check"></div>
+      <div id="merger-check" data-check-room="answer"></div>
       </div>
 
       <div>
@@ -65,7 +61,7 @@
                placeholder="(Named from the tables)">
         <div class="form-help">Empty: the name shown, made from the tables' names. Numbered if the dataset already has a table of that name.</div>
       </div>
-      <div class="form-help merger-facts" id="merger-facts"></div>
+      <div class="form-help" id="merger-facts" data-check-room></div>
       </div>
       </div><!-- /plugin-form-columns -->
       <hr class="divider">
@@ -110,25 +106,17 @@
   // check's verdict until it answers again; an edit of the output fields leaves the list as it was, and so the drawing.
   var drawnFor = null;
 
-  // While the check is asked (its verdict null), what was drawn from it keeps the room it took, so the page holds
-  // still. With no tables listed nothing is asked, and the room goes.
-  function keepRoom(box, verdict) {
-    box.style.minHeight = verdict || !list.value.length ? '' : box.offsetHeight + 'px';
-  }
-
   function drawFacts(verdict) {
     var facts = (verdict && verdict.facts) || {};
     var listed = list.value.join('\n');
     if (verdict || listed !== drawnFor) {
       drawnFor = verdict ? listed : null;
       drawRows(facts['rows per table']);
-      keepRoom(checkBox, verdict);
       drawCheck(verdict, facts);
     }
     var made = verdict && verdict.ok ? facts : {};
     datasetField.placeholder = made.dataset || NO_DATASET;
     nameField.placeholder = made['table name'] || NO_NAME;
-    keepRoom(factsLine, verdict);
     factsLine.textContent = made.rows == null ? ''
       : 'Makes ' + made.project + ' / ' + made.dataset + ' / ' + made['table name'] + ': ' +
         plural(made.rows, 'row') + '.';
