@@ -679,7 +679,7 @@ def test_the_data_the_manifest_declares_is_the_requests() -> None:
 
 
 def test_each_format_card_and_help_line_is_its_format() -> None:
-    cards = dict(re.findall(r'data-format="(\w+)" data-extension="([^"]*)"', PAGE))
+    cards = dict(re.findall(r'name="format" value="(\w+)" data-extension="([^"]*)"', PAGE))
     assert cards == {name: spec.extension for name, spec in FORMATS.items()}
     for name, spec in FORMATS.items():
         if spec.file:
@@ -695,7 +695,8 @@ SHOWN = """() => ({
   writes: document.getElementById('exporter-writes').textContent,
   output: document.getElementById('exporter-output-path').value,
   why: document.querySelector('[data-start]').title,
-  shown: [...document.querySelectorAll('[name]')].filter(el => el.offsetParent).map(el => el.getAttribute('name')),
+  shown: [...new Set([...document.querySelectorAll('[name]')].filter(el => el.offsetParent)
+    .map(el => el.getAttribute('name')))],
   buttons: ['exporter-select-all', 'exporter-deselect-all'].map(id => document.getElementById(id).title),
 })"""
 LISTED = "n => document.querySelectorAll('.exporter-col').length === n"
@@ -731,16 +732,16 @@ def test_the_page_lists_the_columns_and_starts_an_export(monkeypatch: pytest.Mon
     _tables(monkeypatch)
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
         page.frame.wait_for_function(WAITS_FOR, arg="Choose a table to enable Export.")
-        assert page.frame.evaluate(SHOWN)["shown"] == ["table_url"], "the rest once a format is chosen"
+        assert page.frame.evaluate(SHOWN)["shown"] == ["table_url", "format"], "the rest once one is chosen"
         page.set("#exporter-table-url", URL)
         page.frame.wait_for_function(WAITS_FOR, arg="Choose an export format to enable Export.")
         assert page.frame.evaluate(WHY) == "Choose an export format to enable Export.", "beside Export, in view"
-        page.frame.click('[data-format="csv"]')
+        page.frame.check('[name="format"][value="csv"]')
         page.frame.wait_for_function(LISTED, arg=5)
         shown = page.frame.evaluate(SHOWN)
         assert shown["ticked"] == ["image", "label", "boxes", "weight"], "every column but the embeddings"
         assert shown["count"] == "4 / 5 columns selected"
-        assert shown["shown"] == ["table_url", "output_path", "separator", "weight_threshold"]
+        assert shown["shown"] == ["table_url", "format", "output_path", "separator", "weight_threshold"]
         page.frame.wait_for_function(WAITS_FOR, arg="Fill in Output Path to enable Export.")
         assert shown["buttons"] == ["", ""]
 
@@ -774,7 +775,7 @@ def test_a_csv_export_waits_for_a_ticked_column(monkeypatch: pytest.MonkeyPatch)
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
         page.set("#exporter-table-url", URL)
         page.set("#exporter-output-path", "/exports")
-        page.frame.click('[data-format="xlsx"]')
+        page.frame.check('[name="format"][value="xlsx"]')
         page.frame.wait_for_function(READY)
         assert page.frame.evaluate(SHOWN)["buttons"] == ["", ""]
         page.frame.click("#exporter-deselect-all")
@@ -795,7 +796,7 @@ def test_a_csv_export_never_starts_without_its_columns(monkeypatch: pytest.Monke
     _tables(monkeypatch)
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
         page.set("#exporter-table-url", URL)
-        page.frame.click('[data-format="yolo"]')
+        page.frame.check('[name="format"][value="yolo"]')
         page.set("#exporter-output-path", "/exports/proj-yolo/")
         page.frame.wait_for_function(WRITES)
         assert page.frame.evaluate(WRITES) == (
@@ -805,12 +806,13 @@ def test_a_csv_export_never_starts_without_its_columns(monkeypatch: pytest.Monke
         page.frame.wait_for_function(WRITES + " === 'Writes /exports/proj-yolo/dataset.yaml, with labels/train.'")
         assert page.frame.evaluate(SHOWN)["shown"] == [
             "table_url",
+            "format",
             "output_path",
             "split",
             "image_strategy",
             "weight_threshold",
         ]
-        page.frame.click('[data-format="csv"]')
+        page.frame.check('[name="format"][value="csv"]')
         assert page.start_button()[0], "Export waits while the columns are listed"
         assert page.frame.evaluate(SHOWN)["note"] == "Loading columns…"
         page.frame.wait_for_function(READY)
@@ -825,7 +827,7 @@ def test_another_table_starts_its_ticks_over(monkeypatch: pytest.MonkeyPatch) ->
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
         page.set("#exporter-table-url", URL)
         page.set("#exporter-output-path", "/exports/x.csv")
-        page.frame.click('[data-format="csv"]')
+        page.frame.check('[name="format"][value="csv"]')
         page.frame.wait_for_function(LISTED, arg=5)
         page.frame.click("#exporter-deselect-all")
         page.frame.check("#exporter-col-1")
@@ -850,13 +852,13 @@ def test_a_format_switch_renames_the_output_and_a_refusal_says_why(monkeypatch: 
     first.exportable = False
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
         page.set("#exporter-table-url", URL)
-        page.frame.click('[data-format="csv"]')
+        page.frame.check('[name="format"][value="csv"]')
         page.set("#exporter-output-path", "/exports/proj-ds-train.csv")
         page.frame.wait_for_function(READY)
-        page.frame.click('[data-format="xlsx"]')
+        page.frame.check('[name="format"][value="xlsx"]')
         assert page.frame.evaluate(SHOWN)["output"] == "/exports/proj-ds-train.xlsx"
         page.frame.wait_for_function(WRITES + " === 'Writes /exports/proj-ds-train.xlsx.'")
-        page.frame.click('[data-format="coco"]')
+        page.frame.check('[name="format"][value="coco"]')
         refused = (
             "Export Format: The table has no boxes, segmentation or keypoints to export as COCO: choose CSV or Excel"
         )
@@ -892,7 +894,7 @@ def test_a_page_opened_for_a_table_lists_its_columns(monkeypatch: pytest.MonkeyP
     _tables(monkeypatch)
     context = {"resourceType": "table", "resourceUrls": [OTHER]}
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
-        page.frame.click('[data-format="csv"]')
+        page.frame.check('[name="format"][value="csv"]')
         page.frame.wait_for_function(LISTED, arg=3)
         assert page.frame.evaluate(SHOWN)["ticked"] == ["image", "score", "2023"]
         assert page.errors == []
@@ -905,7 +907,7 @@ NAME_BOX = "() => document.querySelector('.tlc-ds-browse-panel.open [data-ds-nam
 def test_the_chooser_suggests_a_name_for_the_table_and_the_format(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """A click on a format card closes the chooser; opened again, its name box starts with that format's name."""
+    """A click on a format's card closes the chooser; opened again, its name box starts with that format's name."""
     monkeypatch.setenv("TLC_DATA_SOURCE_ROOTS", str(tmp_path))
     _tables(monkeypatch)
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
@@ -916,7 +918,7 @@ def test_the_chooser_suggests_a_name_for_the_table_and_the_format(
         )
         page.set("#exporter-table-url", URL)
         for format_name, name in [("csv", "proj-ds-train.csv"), ("xlsx", "proj-ds-train.xlsx"), ("yolo", "proj-yolo")]:
-            page.frame.click(f'[data-format="{format_name}"]')
+            page.frame.check(f'[name="format"][value="{format_name}"]')
             page.frame.wait_for_function("() => !PLUGIN_API.state.checking()")
             page.frame.click("#exporter-output-path-ds-browse-btn")
             page.frame.wait_for_function(NAME_BOX + f" === '{name}'")
@@ -929,7 +931,7 @@ def test_the_page_holds_still_while_the_check_is_asked(monkeypatch: pytest.Monke
     _tables(monkeypatch)
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
         page.set("#exporter-table-url", URL)
-        page.frame.click('[data-format="csv"]')
+        page.frame.check('[name="format"][value="csv"]')
         page.set("#exporter-output-path", "/exports/x.csv")
         page.frame.wait_for_function(LISTED, arg=5)
         page.frame.wait_for_function(WRITES)

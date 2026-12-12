@@ -59,29 +59,30 @@
         <tlc-table-field id="exporter-table-url" name="table_url" placeholder="Paste table URL or click Browse…" required></tlc-table-field>
       </div>
 
-      <!-- The format: one of the cards, kept in the field under them. Each card says what its format writes. -->
-      <div class="form-group">
-        <label class="form-label required" for="exporter-format">Export Format</label>
-        <div class="format-grid" id="exporter-format-grid" role="group" aria-label="Export Format">
-          <button type="button" class="format-card" data-format="yolo" data-extension="" aria-pressed="false">
-            <span class="format-card-name">YOLO Format</span>
-            <span class="format-card-desc">Export table to YOLO dataset format (labels + images).</span>
-          </button>
-          <button type="button" class="format-card" data-format="coco" data-extension=".json" aria-pressed="false">
-            <span class="format-card-name">COCO Format</span>
-            <span class="format-card-desc">Export table to COCO JSON annotations format.</span>
-          </button>
-          <button type="button" class="format-card" data-format="csv" data-extension=".csv" aria-pressed="false">
-            <span class="format-card-name">CSV</span>
-            <span class="format-card-desc">Export table columns to CSV spreadsheet. Complex types are serialized as JSON strings; URL aliases are expanded to absolute paths.</span>
-          </button>
-          <button type="button" class="format-card" data-format="xlsx" data-extension=".xlsx" aria-pressed="false">
-            <span class="format-card-name">Excel (XLSX)</span>
-            <span class="format-card-desc">Export table columns to Excel spreadsheet. Complex types are serialized as JSON strings; URL aliases are expanded to absolute paths.</span>
-          </button>
-        </div>
-        <textarea hidden id="exporter-format" name="format" data-needs="Choose an export format"></textarea>
-      </div>
+      <!-- The format: one radio per card, each card saying what its format writes and its output's extension. -->
+      <fieldset class="plugin-choice-cards" id="exporter-formats" data-needs="Choose an export format">
+        <legend class="required">Export Format</legend>
+        <label>
+          <input type="radio" name="format" value="yolo" data-extension="">
+          <span class="format-card-name">YOLO Format</span>
+          <span class="format-card-desc">Export table to YOLO dataset format (labels + images).</span>
+        </label>
+        <label>
+          <input type="radio" name="format" value="coco" data-extension=".json">
+          <span class="format-card-name">COCO Format</span>
+          <span class="format-card-desc">Export table to COCO JSON annotations format.</span>
+        </label>
+        <label>
+          <input type="radio" name="format" value="csv" data-extension=".csv">
+          <span class="format-card-name">CSV</span>
+          <span class="format-card-desc">Export table columns to CSV spreadsheet. Complex types are serialized as JSON strings; URL aliases are expanded to absolute paths.</span>
+        </label>
+        <label>
+          <input type="radio" name="format" value="xlsx" data-extension=".xlsx">
+          <span class="format-card-name">Excel (XLSX)</span>
+          <span class="format-card-desc">Export table columns to Excel spreadsheet. Complex types are serialized as JSON strings; URL aliases are expanded to absolute paths.</span>
+        </label>
+      </fieldset>
 
       <!-- The rest, once a format is chosen. A group shows for the formats its data-modes names. -->
       <div id="exporter-details" data-modes="yolo coco csv xlsx">
@@ -172,8 +173,7 @@
   function each(list, fn) { Array.prototype.forEach.call(list, fn); }
 
   var tableField = byId('exporter-table-url');
-  var formatField = byId('exporter-format');
-  var cards = byId('exporter-format-grid').querySelectorAll('.format-card');
+  var formats = byId('exporter-formats').querySelectorAll('input[name="format"]');
   var outputField = byId('exporter-output-path');
   var columnsField = byId('exporter-columns');
   var columnsFor = byId('exporter-columns-for');
@@ -187,34 +187,18 @@
   var listed = null;
 
   function tableNow() { return String(tableField.value || '').trim(); }
-  function chosenCard() {
-    return Array.prototype.filter.call(cards, function(card) {
-      return card.getAttribute('data-format') === formatField.value;
-    })[0] || null;
-  }
-  function extension() { var card = chosenCard(); return card ? card.getAttribute('data-extension') : ''; }
+  function chosen() { return byId('exporter-formats').querySelector('input:checked'); }
+  function extension() { var format = chosen(); return format ? format.getAttribute('data-extension') : ''; }
 
-  // ── The chosen format's card pressed; the runtime shows the format's fields (data-modes) ──
-  function layout() {
-    each(cards, function(card) {
-      var chosen = card === chosenCard();
-      card.setAttribute('aria-pressed', String(chosen));
-      card.classList.toggle('active', chosen);
-    });
-  }
-
-  // A card chooses its format. An output named for another format's file (x.csv) follows to this one's (x.xlsx).
-  function chooseFormat(card) {
-    var format = card.getAttribute('data-format'), ext = card.getAttribute('data-extension');
-    if (formatField.value === format) return;
-    var value = outputField.value.trim();
-    each(cards, function(other) {
+  // A format chosen: an output named for another format's file (x.csv) follows to this one's (x.xlsx).
+  function renameOutput(format) {
+    var ext = format.getAttribute('data-extension'), value = outputField.value.trim();
+    each(formats, function(other) {
       var was = other.getAttribute('data-extension');
       if (ext && was && was !== ext && value.toLowerCase().slice(-was.length) === was) {
         outputField.value = value.slice(0, -was.length) + ext;
       }
     });
-    API.state.set('format', format);
   }
 
   // ── The columns: the ticks in one field, drawn as a list of the table's columns ──
@@ -337,7 +321,7 @@
       each(box.querySelectorAll('.exporter-col'), function(tick) { if (tick.checked) ticks.push(tick.value); });
       columnsField.value = ticks.join('\n');
     }
-    layout();
+    if (target && target.name === 'format' && target.checked) renameOutput(target);
     // The ticks belong to the table they were ticked for: another table's are not sent with this one, and a table
     // chosen again starts over.
     if (columnsFor.value !== tableNow()) {
@@ -379,13 +363,12 @@
   // ── The output chooser (the SDK's, around the field marked data-source): a folder for YOLO, else a file with the
   // format's extension, its name box starting with the check's suggestion; read each time it opens ──
   outputField.dataSource = {
-    mode: function() { return chosenCard() && !extension() ? 'folder' : 'file'; },
+    mode: function() { return chosen() && !extension() ? 'folder' : 'file'; },
     accept: function() { return extension() ? '*' + extension() : ''; },
     suggestedName: function() { return suggested; },
   };
 
   // ── Init ───────────────────────────────────────────────
-  each(cards, function(card) { card.addEventListener('click', function() { chooseFormat(card); }); });
   // Before the runtime's own listeners, which read the form on the same events.
   document.addEventListener('input', follow, true);
   document.addEventListener('change', follow, true);

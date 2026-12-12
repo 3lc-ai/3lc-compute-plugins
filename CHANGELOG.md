@@ -252,6 +252,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   served. The options are headed "Options", where the heading named the format ("CSV Options"). Export and
   the line under it are in view before a format is chosen, saying what Export waits for; they came with the
   format's fields. The catalog says Export writes CSV, XLSX, YOLO or COCO, without "and other formats".
+- **Export's format cards are one choice.** They are radio buttons drawn as the cards: the arrow keys move
+  between them, Tab reaches the chosen one, and a screen reader reads them as one question, "Export Format".
 - **Export lists its jobs under the form.** The exports under way and the last that ended, whoever started
   them, each with its progress, what it wrote, Open (the project) and Stop, titled by the table and the
   format (`cats/train · CSV`). Export starts an export and is ready for the next. The result box, its
