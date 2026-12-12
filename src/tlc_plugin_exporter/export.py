@@ -217,17 +217,17 @@ class Plan:
         if name in ANNOTATED:
             self._may_hold_part(ctx)
             self._export_with_tlc(ctx)
-            return Exported(format=name, path=self.target)
+            return Exported(format=name)
         if not self.uploaded:
             self._may_hold_part(ctx)
-            return Exported(format=name, path=self.target, rows=self._write_rows(ctx, Path(self.target)))
+            return Exported(format=name, rows=self._write_rows(ctx, Path(self.target)))
         with tempfile.TemporaryDirectory(prefix="tlc-export-") as scratch:
             local = Path(scratch) / name_of(self.target)
             rows = self._write_rows(ctx, local)
             if ctx.cancelled:
                 return None
             self._upload(ctx, local)
-        return Exported(format=name, path=self.target, rows=rows)
+        return Exported(format=name, rows=rows)
 
     def summary(self, made: Exported, stopped: bool = False) -> dict[str, Any]:
         """The job's summary: what was written where, and the table's rows; one stopped too late says so."""

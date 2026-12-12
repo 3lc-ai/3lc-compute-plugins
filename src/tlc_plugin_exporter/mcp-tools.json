@@ -3,7 +3,7 @@
     {
       "name": "export_table",
       "title": "Export a table",
-      "description": "Export a 3LC table to files other tools read.\n\nFormats: csv and xlsx (Excel) write the table's columns, one line per row, lists and other complex values as JSON and URL aliases expanded to absolute paths; coco writes a COCO annotations JSON file, the images staying where they are; yolo writes a YOLO dataset folder (dataset.yaml, images/<split>, labels/<split>), and the train and val tables of one dataset go into the same folder, each by its split. coco and yolo need a table with one annotation column (boxes, segmentation or keypoints); yolo also an image column and class names. A csv or xlsx export to a bucket is written on the machine the export runs on, then uploaded. A file or split that exists is replaced. A field another format uses is ignored. The job reports what it wrote as `exported`.",
+      "description": "Export a 3LC table to files other tools read.\n\nFormats: csv and xlsx (Excel) write the table's columns, one line per row, lists and other complex values as JSON and URL aliases expanded to absolute paths; coco writes a COCO annotations JSON file, the images staying where they are; yolo writes a YOLO dataset folder (dataset.yaml, images/<split>, labels/<split>), and the train and val tables of one dataset go into the same folder, each by its split. coco and yolo need a table with one annotation column (boxes, segmentation or keypoints); yolo also an image column and class names. A csv or xlsx export to a bucket is written on the machine the export runs on, then uploaded. A file or split that exists is replaced. A field another format uses is ignored. The job reports where it wrote as `path`, and what as `exported`.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -104,8 +104,12 @@
         "kind": "job"
       },
       "jobOutputs": {
+        "path": {
+          "description": "The file written; for yolo, the dataset's folder",
+          "type": "string"
+        },
         "exported": {
-          "description": "What an export wrote.",
+          "description": "What an export wrote; where is the job's `path`.",
           "properties": {
             "format": {
               "description": "The format written",
@@ -115,10 +119,6 @@
                 "csv",
                 "xlsx"
               ],
-              "type": "string"
-            },
-            "path": {
-              "description": "The file written; for yolo, the dataset's folder",
               "type": "string"
             },
             "rows": {
@@ -135,8 +135,7 @@
             }
           },
           "required": [
-            "format",
-            "path"
+            "format"
           ],
           "type": "object"
         }

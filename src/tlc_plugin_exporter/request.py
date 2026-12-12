@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, ClassVar, Literal, NamedTuple
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple
 
 from pydantic import BaseModel, Field, field_validator
 from tlc_plugin_sdk.request import WHEN, Place, RunRequest
@@ -34,11 +34,14 @@ _YOLO_ONLY = {WHEN: {"format": ["yolo"]}}
 
 
 class Exported(BaseModel):
-    """What an export wrote."""
+    """What an export wrote; where is the job's `path`."""
 
     format: Format = Field(description="The format written")
-    path: str = Field(description="The file written; for yolo, the dataset's folder")
     rows: int | None = Field(None, description="csv, xlsx: the rows written")
+
+
+#: Where an export wrote, the job's `path` output, which the job card shows with Copy.
+Written = Annotated[str, Field(description="The file written; for yolo, the dataset's folder")]
 
 
 class ExportRequest(RunRequest):
@@ -50,12 +53,12 @@ class ExportRequest(RunRequest):
     tables of one dataset go into the same folder, each by its split. coco and yolo need a table with one annotation
     column (boxes, segmentation or keypoints); yolo also an image column and class names. A csv or xlsx export to a
     bucket is written on the machine the export runs on, then uploaded. A file or split that exists is replaced. A field
-    another format uses is ignored. The job reports what it wrote as `exported`.
+    another format uses is ignored. The job reports where it wrote as `path`, and what as `exported`.
     """
 
     tool: ClassVar[str] = "export_table"
     tool_title: ClassVar[str] = "Export a table"
-    outputs: ClassVar[Mapping[str, Any]] = {"exported": Exported}
+    outputs: ClassVar[Mapping[str, Any]] = {"path": Written, "exported": Exported}
 
     table_url: str = Field(min_length=1, description="The table to export")
     format: Format = Field(description="What to write; see the formats above")

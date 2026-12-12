@@ -236,8 +236,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   order written; the page keeps them as text, one per line; empty is every column), `separator` (CSV),
   `split` and `image_strategy` (YOLO), and `weight_threshold`. A value left in a field the chosen format
   doesn't use is ignored; a key the request doesn't have is refused. The `export_table` MCP tool
-  (`mcp-tools.json`, written from the model) takes the same arguments, and the job reports what it wrote as
-  the `exported` output (the format, the file or YOLO's folder, the rows written).
+  (`mcp-tools.json`, written from the model) takes the same arguments, and the job reports the file or
+  YOLO's folder it wrote as the `path` output and what it wrote as `exported` (the format, the rows written).
 - **Export checks the form as the job will.** As the form changes, the page asks Export what the export
   would write (`PLUGIN_API.state.check`): the table's columns for the column list (also of a table without
   rows, whose list used to be empty), the name the output chooser suggests, and the file or folder written,
@@ -255,7 +255,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Export's format cards are one choice.** They are radio buttons drawn as the cards: the arrow keys move
   between them, Tab reaches the chosen one, and a screen reader reads them as one question, "Export Format".
 - **Export lists its jobs under the form.** The exports under way and the last that ended, whoever started
-  them, each with its progress, what it wrote, Open (the project) and Stop, titled by the table and the
+  them, each with its progress, what it wrote, where (with Copy) and Stop, titled by the table and the
   format (`cats/train · CSV`). Export starts an export and is ready for the next. The result box, its
   details (the path, the rows, the columns, the split), the spinner and the status line under the button
   are gone. The job says what it wrote in one sentence: "Exported 120 rows and 4 columns to

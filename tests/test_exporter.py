@@ -494,41 +494,43 @@ def test_tlc_writes_an_annotation_export_to_a_bucket_itself(table: _Table, forma
 
 
 @pytest.mark.parametrize(
-    ("body", "exported", "message"),
+    ("body", "path", "exported", "message"),
     [
         (
             {"format": "csv", "output_path": "/OUT/x.csv"},
-            {"format": "csv", "path": "/OUT/x.csv", "rows": 3},
+            "/OUT/x.csv",
+            {"format": "csv", "rows": 3},
             "Exported 3 rows and 4 columns to /OUT/x.csv.",
         ),
         (
             {"format": "csv", "output_path": "s3://b/exports", "columns": ["label"]},
-            {"format": "csv", "path": "s3://b/exports/export.csv", "rows": 3},
+            "s3://b/exports/export.csv",
+            {"format": "csv", "rows": 3},
             "Exported 3 rows and 1 column to s3://b/exports/export.csv.",
         ),
         (
             {"format": "coco", "output_path": "/OUT"},
-            {"format": "coco", "path": "/OUT/annotations.json", "rows": None},
+            "/OUT/annotations.json",
+            {"format": "coco", "rows": None},
             "Exported the table as COCO to /OUT/annotations.json.",
         ),
         (
             {"format": "yolo", "output_path": "s3://b/proj-yolo", "split": "val"},
-            {"format": "yolo", "path": "s3://b/proj-yolo", "rows": None},
+            "s3://b/proj-yolo",
+            {"format": "yolo", "rows": None},
             "Exported the table as the YOLO val split to s3://b/proj-yolo.",
         ),
     ],
 )
 def test_an_export_job_reports_what_it_wrote(
-    table: _Table, tmp_path: Path, body: dict[str, Any], exported: dict[str, Any], message: str
+    table: _Table, tmp_path: Path, body: dict[str, Any], path: str, exported: dict[str, Any], message: str
 ) -> None:
     out = str(tmp_path)
     body = {key: value.replace("/OUT", out) if isinstance(value, str) else value for key, value in body.items()}
     events = _run({"table_url": URL, "project_name": "proj", **body})
     assert events[-1]["event"] == "done", events[-1]
     outputs = _outputs(events)
-    assert outputs["exported"] == {
-        key: value.replace("/OUT", out) if isinstance(value, str) else value for key, value in exported.items()
-    }
+    assert (outputs["path"], outputs["exported"]) == (path.replace("/OUT", out), exported)
     assert outputs["summary"] == {"message": message.replace("/OUT", out), "details": {"table rows": 3}}
     assert outputs["title"] == f"ds/train · {FORMATS[body['format']].label}"
     assert "project_name" not in outputs["request"]
@@ -566,7 +568,7 @@ def test_an_export_tlc_cant_write_fails_the_job_with_a_sentence(
     events = _run({"table_url": URL, "format": "coco", "output_path": str(tmp_path)})
     assert events[-1]["message"] == message.format(target=target)
     assert _summaries(events) == [f"The export ended before it finished: {target} may hold part of it."]
-    assert "exported" not in _outputs(events)
+    assert not {"path", "exported"} & set(_outputs(events)), "what may hold part of it is in the summary"
 
 
 def test_a_csv_that_cant_be_written_fails_the_job_with_a_sentence(table: _Table, tmp_path: Path) -> None:
@@ -634,7 +636,7 @@ def test_an_export_stopped_while_it_writes_is_too_late(table: _Table, tmp_path: 
         f"The export ended before it finished: {target} may hold part of it.",
         f"The export finished before it could be stopped. Exported the table as COCO to {target}.",
     ], "a job killed while it writes says what it may have left"
-    assert _outputs(events)["exported"]["path"] == target
+    assert _outputs(events)["path"] == target
 
 
 def test_a_csv_for_a_bucket_stopped_while_it_is_written_uploads_and_says_nothing(table: _Table, tmp_path: Path) -> None:

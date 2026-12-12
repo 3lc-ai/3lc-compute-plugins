@@ -24,7 +24,7 @@ class ExportPlugin(ComputePlugin):
         return plan_export(request).checked()
 
     def run_job(self, ctx: JobContext) -> None:
-        """Write the export the plan says, and report it as ``exported``.
+        """Write the export the plan says, and report where as ``path`` and what as ``exported``.
 
         A stop before the write writes nothing, and so does one before a CSV or Excel file for a bucket is uploaded;
         one later comes too late, and the summary says so.
@@ -36,6 +36,7 @@ class ExportPlugin(ComputePlugin):
         exported = plan.make(ctx)
         if exported is None:
             return
+        ctx.output("path", plan.target)
         ctx.output("exported", exported)
         ctx.output("summary", plan.summary(exported, stopped=ctx.cancelled))
 
