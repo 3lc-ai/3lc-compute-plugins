@@ -381,9 +381,9 @@
 
   function draw(heard) {
     verdict = heard;
-    var facts = (heard && heard.facts) || {};
-    if (heard) suggested = facts['suggested name'] || '';
-    var columns = facts['table columns'];
+    var facts = (heard && heard.facts) || {}, drawn = (heard && heard.page) || {};
+    if (heard) suggested = drawn['suggested name'] || '';
+    var columns = drawn['table columns'];
     if (columns) {
       listed = {url: tableNow(), names: [], types: {}};
       columns.forEach(function(pair) {

@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from tlc_plugin_sdk.request import RequestProblems
+from tlc_plugin_sdk.request import Checked, RequestProblems
 from tlc_plugin_sdk.shared.tables import open_table
 from tlc_plugin_sdk.shared.url_utils import get_url_column_names, is_url, join_path_or_url, name_of
 
@@ -179,13 +179,13 @@ def _target(output: str, format_name: str) -> str:
 
 @dataclass
 class Plan:
-    """An export: the table, the file (or YOLO's folder) it writes, the columns it writes, and its facts."""
+    """An export: the table, the file (or YOLO's folder) it writes, the columns it writes, and what the page draws."""
 
     request: ExportRequest
     table: Any
     target: str
     columns: list[str] = field(default_factory=list)
-    found: dict[str, Any] = field(default_factory=dict)
+    drawn: dict[str, Any] = field(default_factory=dict)
 
     @property
     def uploaded(self) -> bool:
@@ -193,9 +193,13 @@ class Plan:
         writes a COCO file or a YOLO dataset where it is asked to, in a bucket too."""
         return self.request.format in TABULAR and is_url(self.target)
 
+    def checked(self) -> Checked:
+        """What the check answers: the facts, and the table's columns and the name the page suggests."""
+        return Checked(facts=self.facts(), page=self.drawn)
+
     def facts(self) -> dict[str, Any]:
-        """What the check answers: the table's rows, its columns and the name it suggests, and what is written."""
-        facts: dict[str, Any] = {"rows": len(self.table), **self.found, WRITES: self.target}
+        """What a person reads of the export: the table's rows, and what is written."""
+        facts: dict[str, Any] = {"rows": len(self.table), WRITES: self.target}
         if self.request.format == "yolo":
             split = self.request.split
             images = [f"images/{split}"] if self.request.image_strategy != "ignore" else []
@@ -330,8 +334,8 @@ class Plan:
 def plan_export(request: ExportRequest) -> Plan:
     """Open the table of ``request`` and decide what the export writes where.
 
-    Every refusal after the table is open carries what was found of it (``table columns`` for CSV and Excel, and
-    ``suggested name``), so the page can draw them while its form is unfinished.
+    Every refusal after the table is open carries what the page draws of it (``table columns`` for CSV and Excel,
+    and ``suggested name``), so the page can draw them while its form is unfinished.
 
     Raises:
         RequestProblems: When the table can't be opened or can't be exported so, a column isn't in it, the output is
@@ -341,28 +345,28 @@ def plan_export(request: ExportRequest) -> Plan:
     table = open_table(request.table_url)
     name = request.format
     columns = list(table.columns)
-    found: dict[str, Any] = {}
+    drawn: dict[str, Any] = {}
     if name in TABULAR:
         # In the table's order, as pairs: a page reads an object's keys that look like numbers ("2023") first.
         schemas = table.rows_schema.values
-        found["table columns"] = [[column, _classify_column_type(schemas[column], column)] for column in columns]
-    found["suggested name"] = suggested_name(
+        drawn["table columns"] = [[column, _classify_column_type(schemas[column], column)] for column in columns]
+    drawn["suggested name"] = suggested_name(
         table.project_name or "", getattr(table, "dataset_name", "") or "", table.name or "", name
     )
-    _refuse_what_tlc_cant_export(table, name, found)
+    _refuse_what_tlc_cant_export(table, name, drawn)
     if name in TABULAR:
-        _refuse_columns_not_in(columns, request.columns, found)
+        _refuse_columns_not_in(columns, request.columns, drawn)
     output = request.output_path
     if not output:
         msg = "Choose a folder or a file to write the export to"
-        raise RequestProblems.one(msg, "output_path", facts=found)
+        raise RequestProblems.one(msg, "output_path", page=drawn)
     if name == "yolo":
-        _refuse_what_yolo_cant_write(request, found)
+        _refuse_what_yolo_cant_write(request, drawn)
     chosen = (request.columns or columns) if name in TABULAR else []
-    return Plan(request=request, table=table, target=_target(output, name), columns=chosen, found=found)
+    return Plan(request=request, table=table, target=_target(output, name), columns=chosen, drawn=drawn)
 
 
-def _refuse_what_tlc_cant_export(table: Any, format_name: str, found: dict[str, Any]) -> None:
+def _refuse_what_tlc_cant_export(table: Any, format_name: str, drawn: dict[str, Any]) -> None:
     """Refuse a YOLO or COCO export of a table tlc can't export so, asking tlc's own exporter.
 
     The exporter is asked about a target of its own kind (a folder, a ``.json`` file), so that only the table decides.
@@ -381,16 +385,16 @@ def _refuse_what_tlc_cant_export(table: Any, format_name: str, found: dict[str, 
     except ValueError as error:
         logger.info("%s can't tell which annotation column to export: %s", label, error)
         msg = f"The table has more than one annotation column, and a {label} export writes one: choose CSV or Excel"
-        raise RequestProblems.one(msg, "format", facts=found) from None
+        raise RequestProblems.one(msg, "format", page=drawn) from None
     except Exception:
         logger.warning("Could not ask tlc whether the table can be exported as %s", label, exc_info=True)
         return
     if not exportable:
         msg = f"The table has no boxes, segmentation or keypoints to export as {label}: choose CSV or Excel"
-        raise RequestProblems.one(msg, "format", facts=found)
+        raise RequestProblems.one(msg, "format", page=drawn)
 
 
-def _refuse_what_yolo_cant_write(request: ExportRequest, found: dict[str, Any]) -> None:
+def _refuse_what_yolo_cant_write(request: ExportRequest, drawn: dict[str, Any]) -> None:
     """Refuse a YOLO output tlc's YOLO export refuses: a file, a folder whose name has a dot (an extension, to tlc:
     ``v1.5-yolo``, a bucket ``s3://my.bucket``), and symlinks anywhere but on the machine the export runs on."""
     from tlc import Url
@@ -398,16 +402,16 @@ def _refuse_what_yolo_cant_write(request: ExportRequest, found: dict[str, Any]) 
     output = request.output_path
     if _EXTENSION.search(name_of(output)) and not _bucket_root(output):
         msg = "A YOLO export writes a folder: choose a folder, not a file"
-        raise RequestProblems.one(msg, "output_path", facts=found)
+        raise RequestProblems.one(msg, "output_path", page=drawn)
     if Url(output).extension:
         msg = "A YOLO export writes to a folder whose name has no dot: choose another folder"
-        raise RequestProblems.one(msg, "output_path", facts=found)
+        raise RequestProblems.one(msg, "output_path", page=drawn)
     if request.image_strategy == "symlink" and is_url(output):
         msg = "Symlinks are made on the machine the export runs on, not in a bucket: choose copy or ignore"
-        raise RequestProblems.one(msg, "image_strategy", facts=found)
+        raise RequestProblems.one(msg, "image_strategy", page=drawn)
 
 
-def _refuse_columns_not_in(columns: list[str], chosen: list[str], found: dict[str, Any]) -> None:
+def _refuse_columns_not_in(columns: list[str], chosen: list[str], drawn: dict[str, Any]) -> None:
     """Refuse chosen columns the table doesn't have, naming the table's own."""
     missing = [column for column in chosen if column not in columns]
     if not missing:
@@ -416,4 +420,4 @@ def _refuse_columns_not_in(columns: list[str], chosen: list[str], found: dict[st
     named = ", ".join(columns[:NAMED_COLUMNS]) + (f" and {more} more" if more > 0 else "")
     which = f"column {missing[0]}" if len(missing) == 1 else "columns " + ", ".join(missing)
     msg = f"The table has no {which}; its columns are {named}"
-    raise RequestProblems.one(msg, "columns", facts=found)
+    raise RequestProblems.one(msg, "columns", page=drawn)

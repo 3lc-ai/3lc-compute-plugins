@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from tlc_plugin_sdk import ComputePlugin, JobContext
+from tlc_plugin_sdk.request import Checked
 
 from tlc_plugin_exporter.export import plan_export
 from tlc_plugin_exporter.request import ExportRequest
@@ -29,9 +30,10 @@ class ExportPlugin(ComputePlugin):
             self._ui_cache = inject_scripts(raw, data_source_ui_script())
         return self._ui_cache
 
-    def check(self, request: ExportRequest) -> dict[str, Any]:
-        """What an export would write, or why it can't: the table's rows and columns, and the file it writes."""
-        return plan_export(request).facts()
+    def check(self, request: ExportRequest) -> Checked:
+        """What an export would write, or why it can't: the table's rows and the file it writes, and for the page the
+        table's columns and the name it suggests."""
+        return plan_export(request).checked()
 
     def run_job(self, ctx: JobContext) -> None:
         """Write the export the plan says, and report it as ``exported``.

@@ -259,7 +259,7 @@ def _problem(**fields: Any) -> tuple[dict[str, str], dict[str, Any]]:
     with pytest.raises(RequestProblems) as caught:
         _plan(**fields)
     (problem,) = caught.value.problems
-    return problem, caught.value.facts
+    return problem, caught.value.page
 
 
 @pytest.mark.parametrize(
@@ -283,12 +283,12 @@ def test_the_suggested_name(project: str, dataset: str, name: str, format_name: 
 def test_the_check_says_what_a_csv_export_writes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     rows = [dict(row, embedding=[0.1]) for row in ROWS]
     _fake_tlc(monkeypatch, _Table(rows, kinds=KINDS))
-    assert _plan(format="csv", output_path=str(tmp_path)).facts() == {
-        "rows": 3,
+    checked = _plan(format="csv", output_path=str(tmp_path)).checked()
+    assert checked.facts == {"rows": 3, "writes": str(tmp_path / "export.csv")}
+    assert checked.page == {
         "table columns": [list(pair) for pair in KINDS.items()],
         "suggested name": "proj-ds-train.csv",
-        "writes": str(tmp_path / "export.csv"),
-    }
+    }, "what only the page draws stays off an approval's card"
     assert _plan(format="xlsx", output_path=str(tmp_path / "x.xlsx")).facts()["writes"] == str(tmp_path / "x.xlsx")
 
 
@@ -310,12 +310,13 @@ def test_the_check_says_what_an_export_to_a_bucket_writes(
 
 
 def test_the_check_of_an_annotation_export_lists_no_columns(table: _Table, tmp_path: Path) -> None:
-    assert _plan(format="yolo", output_path=str(tmp_path / "proj-yolo")).facts() == {
+    checked = _plan(format="yolo", output_path=str(tmp_path / "proj-yolo")).checked()
+    assert checked.facts == {
         "rows": 3,
-        "suggested name": "proj-yolo",
         "writes": str(tmp_path / "proj-yolo"),
         "folders": ["images/train", "labels/train"],
     }
+    assert checked.page == {"suggested name": "proj-yolo"}
     facts = _plan(format="yolo", output_path=str(tmp_path), split="val", image_strategy="ignore").facts()
     assert facts["folders"] == ["labels/val"], "no images, when they are ignored"
 
@@ -362,10 +363,10 @@ def test_a_table_that_cant_be_opened_is_refused(table: _Table) -> None:
 def test_a_refusal_says_what_to_do_and_keeps_what_it_found(
     table: _Table, fields: dict[str, Any], field: str, message: str
 ) -> None:
-    problem, facts = _problem(**fields)
+    problem, drawn = _problem(**fields)
     assert problem == {"field": field, "message": message}
-    assert facts["suggested name"] == suggested_name("proj", "ds", "train", fields["format"])
-    assert ("table columns" in facts) == (fields["format"] == "csv"), "the page draws its column list"
+    assert drawn["suggested name"] == suggested_name("proj", "ds", "train", fields["format"])
+    assert ("table columns" in drawn) == (fields["format"] == "csv"), "the page draws its column list"
 
 
 @pytest.mark.parametrize(
