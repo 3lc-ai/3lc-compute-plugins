@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from tlc_plugin_sdk import ComputePlugin, JobContext
@@ -18,17 +17,6 @@ class ExportPlugin(ComputePlugin):
     """Export a table to files other tools read: CSV, Excel, COCO annotations or a YOLO dataset."""
 
     request_model = ExportRequest
-    _ui_cache: str | None = None
-
-    def get_ui_fragment(self) -> str:
-        """The page, with the SDK's data-source script its output chooser uses."""
-        if self._ui_cache is None:
-            from tlc_plugin_sdk.shared.data_source_ui import data_source_ui_script
-            from tlc_plugin_sdk.shared.ui_inject import inject_scripts
-
-            raw = (Path(__file__).resolve().parent / "ui.html").read_text(encoding="utf-8")
-            self._ui_cache = inject_scripts(raw, data_source_ui_script())
-        return self._ui_cache
 
     def check(self, request: ExportRequest) -> Checked:
         """What an export would write, or why it can't: the table's rows and the file it writes, and for the page the
@@ -55,4 +43,4 @@ class ExportPlugin(ComputePlugin):
         """What the output chooser browses."""
         from tlc_plugin_sdk.shared.data_source_routes import data_source_route_handlers
 
-        return list(data_source_route_handlers())
+        return list(data_source_route_handlers(upload=False))

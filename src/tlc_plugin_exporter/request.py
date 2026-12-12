@@ -8,9 +8,8 @@ from collections.abc import Mapping
 from typing import Any, ClassVar, Literal, NamedTuple
 
 from pydantic import BaseModel, Field, field_validator
-from tlc_plugin_sdk.request import WHEN, RunRequest
+from tlc_plugin_sdk.request import WHEN, Place, RunRequest
 from tlc_plugin_sdk.shared.tables import table_label
-from tlc_plugin_sdk.shared.url_utils import normalize_path_or_url
 
 Format = Literal["yolo", "coco", "csv", "xlsx"]
 
@@ -60,7 +59,7 @@ class ExportRequest(RunRequest):
 
     table_url: str = Field(min_length=1, description="The table to export")
     format: Format = Field(description="What to write; see the formats above")
-    output_path: str = Field(
+    output_path: Place = Field(
         "",
         json_schema_extra={"start_only": "Choose a folder or a file to write the export to"},
         description="Where to write: an absolute path on the machine the export runs on, or a bucket URL. "
@@ -97,17 +96,6 @@ class ExportRequest(RunRequest):
         if isinstance(value, str):
             return [line for line in value.splitlines() if line.strip()]
         return value
-
-    @field_validator("output_path")
-    @classmethod
-    def _a_place(cls, value: str) -> str:
-        if not value:
-            return value
-        try:
-            return normalize_path_or_url(value)
-        except ValueError:
-            msg = f"Give an absolute path or a bucket URL, not '{value}'"
-            raise ValueError(msg) from None
 
     def title(self) -> str:
         """The table and the format, so two jobs side by side are told apart."""

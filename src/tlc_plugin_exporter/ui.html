@@ -88,6 +88,7 @@
         <div class="form-group exporter-destination">
           <label class="form-label required" for="exporter-output-path">Output Path</label>
           <input type="text" id="exporter-output-path" name="output_path" class="form-control" style="flex:1" required
+                 data-source="file" data-source-output
                  placeholder="Folder or file to write to, or a bucket URL">
           <div class="form-help" data-modes="yolo">A folder, on the machine the export runs on or in a bucket: the dataset's YAML, images and labels go in it.</div>
           <div class="form-help" data-modes="coco">A file, or a folder to write annotations.json in, on the machine the export runs on or in a bucket.</div>
@@ -375,20 +376,13 @@
     columnsValidity();
   }
 
-  // ── The output chooser: the SDK's, built around the form's own field ──
-  var holder = document.createElement('div');
-  holder.innerHTML = _tlcDataSourceHtml(outputField.id, {placeholder: outputField.placeholder});
-  var widget = holder.firstChild, made = widget.querySelector('input[type="text"]');
-  outputField.parentNode.insertBefore(widget, outputField);
-  made.parentNode.replaceChild(outputField, made);
-  // A folder for YOLO, else a file with the format's extension, its name box starting with the check's suggestion:
-  // read each time it opens, and a click on a format card closes it.
-  _tlcBindDataSource(outputField.id, API.getConfig('compute_service_url'), 'exporter', {
-    purpose: 'output',
+  // ── The output chooser (the SDK's, around the field marked data-source): a folder for YOLO, else a file with the
+  // format's extension, its name box starting with the check's suggestion; read each time it opens ──
+  outputField.dataSource = {
     mode: function() { return chosenCard() && !extension() ? 'folder' : 'file'; },
     accept: function() { return extension() ? '*' + extension() : ''; },
     suggestedName: function() { return suggested; },
-  });
+  };
 
   // ── Init ───────────────────────────────────────────────
   each(cards, function(card) { card.addEventListener('click', function() { chooseFormat(card); }); });
