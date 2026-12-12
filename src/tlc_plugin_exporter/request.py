@@ -5,15 +5,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, ClassVar, Literal, NamedTuple, get_args
+from typing import Any, ClassVar, Literal, NamedTuple
 
-from pydantic import BaseModel, Field, field_validator, model_validator
-from tlc_plugin_sdk.request import RunRequest
+from pydantic import BaseModel, Field, field_validator
+from tlc_plugin_sdk.request import WHEN, RunRequest
 from tlc_plugin_sdk.shared.tables import table_label
 from tlc_plugin_sdk.shared.url_utils import normalize_path_or_url
 
 Format = Literal["yolo", "coco", "csv", "xlsx"]
-FORMAT_NAMES: frozenset[str] = frozenset(get_args(Format))
 
 
 class ExportFormat(NamedTuple):
@@ -31,14 +30,8 @@ FORMATS: Mapping[str, ExportFormat] = {
     "csv": ExportFormat("CSV", ".csv", "export.csv"),
     "xlsx": ExportFormat("Excel", ".xlsx", "export.xlsx"),
 }
-#: The fields only some formats use, and those formats; every other field is every format's. A request drops the
-#: fields its format doesn't use, so a value left in one (the page sends them all) neither refuses nor reaches the job.
-FIELD_MODES: Mapping[str, frozenset[str]] = {
-    "columns": frozenset({"csv", "xlsx"}),
-    "separator": frozenset({"csv"}),
-    "split": frozenset({"yolo"}),
-    "image_strategy": frozenset({"yolo"}),
-}
+#: YOLO's fields' format.
+_YOLO_ONLY = {WHEN: {"format": ["yolo"]}}
 
 
 class Exported(BaseModel):
@@ -76,31 +69,26 @@ class ExportRequest(RunRequest):
     )
     columns: list[str] = Field(
         default_factory=list,
-        description="csv, xlsx: the columns to write, in this order; empty: every column, embeddings included",
+        json_schema_extra={WHEN: {"format": ["csv", "xlsx"]}},
+        description="The columns to write, in this order; empty: every column, embeddings included",
     )
-    separator: Literal[",", ";", "tab"] = Field(",", description="csv: what separates the columns; tab: a tab")
+    separator: Literal[",", ";", "tab"] = Field(
+        ",", json_schema_extra={WHEN: {"format": ["csv"]}}, description="What separates the columns; tab: a tab"
+    )
     split: Literal["train", "val", "test"] = Field(
         "train",
-        description="yolo: the split the table is; its images and labels go under images/<split> and labels/<split>",
+        json_schema_extra=_YOLO_ONLY,
+        description="The split the table is; its images and labels go under images/<split> and labels/<split>",
     )
     image_strategy: Literal["ignore", "copy", "symlink"] = Field(
         "copy",
-        description="yolo: ignore writes the labels only; copy copies the images beside them; symlink links them "
+        json_schema_extra=_YOLO_ONLY,
+        description="ignore writes the labels only; copy copies the images beside them; symlink links them "
         "(not on Windows)",
     )
     weight_threshold: float = Field(
         0.0, ge=0, description="Rows whose sample weight is below this are left out; 0 keeps every row"
     )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _only_its_formats_fields(cls, data: object) -> object:
-        if not isinstance(data, Mapping):
-            return data
-        name = data.get("format")
-        if not isinstance(name, str) or name not in FORMAT_NAMES:
-            return data
-        return {key: value for key, value in data.items() if name in FIELD_MODES.get(key, FORMAT_NAMES)}
 
     @field_validator("columns", mode="before")
     @classmethod

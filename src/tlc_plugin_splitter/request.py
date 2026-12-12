@@ -6,29 +6,19 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from typing import Any, ClassVar, Literal, get_args
+from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
-from tlc_plugin_sdk.request import RunRequest
+from pydantic import BaseModel, Field, field_validator, model_validator
+from tlc_plugin_sdk.request import REQUIRED_IN_MODE, WHEN, RunRequest
 from tlc_plugin_sdk.shared.tables import TableName, table_label
 
 #: The ways Split makes tables from one source table. The first three cut it into train, validation and
 #: test tables; the last two keep its rows and set sample weights.
 Mode = Literal["random", "stratified", "grouped", "weighted_subset", "binary_sweep"]
-MODES: frozenset[str] = frozenset(get_args(Mode))
 #: The modes that cut a table into parts by percentages.
-PART_MODES: frozenset[str] = frozenset({"random", "stratified", "grouped"})
-#: The fields only some modes use, and those modes; every other field is every mode's. A request drops the fields
-#: its mode doesn't use, so a value left in one (the page sends them all) neither refuses nor reaches the job.
-FIELD_MODES: Mapping[str, frozenset[str]] = {
-    "train_pct": PART_MODES,
-    "val_pct": PART_MODES,
-    "test_pct": PART_MODES,
-    "group_column": frozenset({"grouped"}),
-    "keep_count": frozenset({"weighted_subset"}),
-    "counts": frozenset({"binary_sweep"}),
-    "table_name": frozenset({"weighted_subset", "binary_sweep"}),
-}
+PART_MODES = ("random", "stratified", "grouped")
+#: The percentages' modes.
+_PARTS_ONLY = {WHEN: {"mode": list(PART_MODES)}}
 #: The parts a cut makes, in order.
 PARTS = ("train", "val", "test")
 #: The most counts a sweep takes.
@@ -62,36 +52,36 @@ class SplitRequest(RunRequest):
 
     table_url: str = Field(min_length=1, description="The table to split")
     mode: Mode = Field("random", description="How to split; see the modes above")
-    train_pct: int = Field(70, ge=1, le=98, description="random, stratified, grouped: the train part's percentage")
-    val_pct: int = Field(20, ge=1, le=98, description="random, stratified, grouped: the validation part's percentage")
-    test_pct: int = Field(10, ge=0, le=98, description="random, stratified, grouped: the test part's percentage")
+    train_pct: int = Field(70, ge=1, le=98, json_schema_extra=_PARTS_ONLY, description="The train part's percentage")
+    val_pct: int = Field(20, ge=1, le=98, json_schema_extra=_PARTS_ONLY, description="The validation part's percentage")
+    test_pct: int = Field(10, ge=0, le=98, json_schema_extra=_PARTS_ONLY, description="The test part's percentage")
     seed: int = Field(42, ge=0, description="The random seed: the same seed and table make the same split")
     group_column: str = Field(
-        "", max_length=200, description="grouped: the column whose value keeps rows together; empty: each row alone"
+        "",
+        max_length=200,
+        json_schema_extra={WHEN: {"mode": ["grouped"]}},
+        description="The column whose value keeps rows together; empty: each row alone",
     )
     keep_count: int | None = Field(
-        None, ge=1, validate_default=True, description="weighted_subset: how many weighted rows to keep"
+        None,
+        ge=1,
+        json_schema_extra={WHEN: {"mode": ["weighted_subset"]}, REQUIRED_IN_MODE: "Give a number of rows"},
+        description="How many weighted rows to keep",
     )
     counts: list[int] = Field(
         default_factory=list,
-        validate_default=True,
-        json_schema_extra={"maxItems": MAX_COUNTS},
-        description="binary_sweep: the rows at weight 1 in each revision",
+        json_schema_extra={
+            WHEN: {"mode": ["binary_sweep"]},
+            REQUIRED_IN_MODE: "Give at least one number of rows to weight",
+            "maxItems": MAX_COUNTS,
+        },
+        description="The rows at weight 1 in each revision",
     )
     table_name: TableName = Field(
         "",
-        description="weighted_subset: the new table's name; binary_sweep: the start of each new table's name",
+        json_schema_extra={WHEN: {"mode": ["weighted_subset", "binary_sweep"]}},
+        description="The new table's name; for binary_sweep, the start of each new table's name",
     )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _only_its_modes_fields(cls, data: object) -> object:
-        if not isinstance(data, Mapping):
-            return data
-        mode = data.get("mode", cls.model_fields["mode"].default)
-        if not isinstance(mode, str) or mode not in MODES:
-            return data
-        return {key: value for key, value in data.items() if mode in FIELD_MODES.get(key, MODES)}
 
     @field_validator("counts", mode="before")
     @classmethod
@@ -110,26 +100,13 @@ class SplitRequest(RunRequest):
                 raise ValueError(msg) from None
         return counts
 
-    @field_validator("keep_count")
-    @classmethod
-    def _keep_count_in_its_mode(cls, value: int | None, info: ValidationInfo) -> int | None:
-        if value is None and info.data.get("mode") == "weighted_subset":
-            msg = "Give a number of rows"
-            raise ValueError(msg)
-        return value
-
     @field_validator("counts")
     @classmethod
-    def _counts_in_its_mode(cls, value: list[int], info: ValidationInfo) -> list[int]:
-        if info.data.get("mode") != "binary_sweep":
-            return value
-        if not value:
-            msg = "Give at least one number of rows to weight"
-            raise ValueError(msg)
+    def _different_counts(cls, value: list[int]) -> list[int]:
         if len(value) > MAX_COUNTS:
             msg = f"Give {MAX_COUNTS} numbers or fewer"
             raise ValueError(msg)
-        if min(value) < 1 or len(set(value)) != len(value):
+        if any(count < 1 for count in value) or len(set(value)) != len(value):
             msg = "Give different numbers, each 1 or more"
             raise ValueError(msg)
         return value

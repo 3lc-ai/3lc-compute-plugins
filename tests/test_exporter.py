@@ -12,7 +12,6 @@ import sys
 import threading
 import tomllib
 import types
-from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -30,7 +29,7 @@ from tlc_plugin_sdk.request import RequestProblems, validate_request  # noqa: E4
 
 from tlc_plugin_exporter import export  # noqa: E402
 from tlc_plugin_exporter.export import TRY_AGAIN, plan_export, suggested_name  # noqa: E402
-from tlc_plugin_exporter.request import FIELD_MODES, FORMAT_NAMES, FORMATS, ExportRequest  # noqa: E402
+from tlc_plugin_exporter.request import FORMATS, ExportRequest  # noqa: E402
 
 PLUGIN_DIR = Path(exporter.__file__).parent
 PAGE = (PLUGIN_DIR / "ui.html").read_text(encoding="utf-8")
@@ -665,53 +664,6 @@ def test_the_page_passes_the_plugin_lint() -> None:
 
 def test_the_page_lists_its_jobs_under_the_form() -> None:
     assert PAGE.index("data-start") < PAGE.index('<tlc-job-list heading="Export jobs">')
-
-
-class _FieldModes(HTMLParser):
-    """Each named field of the page, and the formats of the ``data-modes`` element around it (``None``: every one)."""
-
-    FIELDS = frozenset({"input", "select", "textarea", "tlc-table-field"})
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.open: list[tuple[str, str | None]] = []
-        self.fields: dict[str, frozenset[str] | None] = {}
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        named = dict(attrs)
-        if tag in self.FIELDS and named.get("name"):
-            modes = next((modes for _, modes in reversed(self.open) if modes), None)
-            shown = frozenset(modes.split()) if modes else None
-            self.fields[str(named["name"])] = None if shown == FORMAT_NAMES else shown
-        if tag != "input":
-            self.open.append((tag, named.get("data-modes")))
-
-    def handle_endtag(self, tag: str) -> None:
-        while self.open and self.open.pop()[0] != tag:
-            pass
-
-
-def test_the_page_shows_each_field_for_the_formats_the_model_gives_it() -> None:
-    page = _FieldModes()
-    page.feed(PAGE)
-    assert page.fields == {name: FIELD_MODES.get(name) for name in ExportRequest.model_fields}
-
-
-def _formats_named(description: str) -> frozenset[str]:
-    """The formats a field's description names, for the tool: a clause (the text between "; ") whose head, before
-    ": ", is a comma-separated list of formats and nothing else."""
-    named: set[str] = set()
-    for clause in description.split("; "):
-        head, colon, _ = clause.partition(": ")
-        formats = [name.strip() for name in head.split(",")]
-        if colon and all(name in FORMAT_NAMES for name in formats):
-            named.update(formats)
-    return frozenset(named)
-
-
-def test_each_fields_description_names_the_formats_that_use_it() -> None:
-    for name, info in ExportRequest.model_fields.items():
-        assert _formats_named(info.description or "") == FIELD_MODES.get(name, frozenset()), name
 
 
 def test_the_output_path_says_what_each_format_writes() -> None:

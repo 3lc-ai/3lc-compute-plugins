@@ -107,8 +107,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   columns match, and the line under it and its tooltip say what is missing ("Add two or more tables to
   enable Merge Tables.", "Tables: Choose tables with the same columns. These are not in every table: …").
 - **Split Table is disabled until a table is chosen, and while Split refuses the form**, saying why on the
-  line under it and in its tooltip ("Choose a table to enable Split Table.", "Rows to Keep: Give a number
-  of rows"), instead of answering a click with "Select a table to split."
+  line under it and in its tooltip ("Choose a table to enable Split Table.", "Fill in Rows to Keep to
+  enable Split Table."), instead of answering a click with "Select a table to split."
 - **Compute Metrics says what it waits for.** It stays disabled until a table is added and a metric is
   selected, and while a listed table can't be measured; the line under it and its tooltip name the first
   ("Add a table to enable Compute Metrics.", "Metrics: Select at least one metric"), also after a preset
@@ -289,7 +289,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the fields change, the page asks Split what the split would make (`PLUGIN_API.state.check`), the rows each
   part gets (and its groups), or why it can't be made, which Split Table then says, led by the field it is
   about ("Counts: Give different numbers, each 1 or more"). A value left in a field the chosen mode doesn't
-  use is ignored, on the page and by the tool. An empty seed is 42.
+  use is neither sent nor waited for, stays in its field for when the mode comes back, and is ignored by the
+  tool. An empty seed is 42.
   Split now needs Compute Service 1.3.0 (`min_service_version`).
 - **Split has five modes in one field.** `random` shuffles the rows and cuts them by the percentages;
   `stratified` keeps each class's share in every part (the table needs a categorical label column; rows

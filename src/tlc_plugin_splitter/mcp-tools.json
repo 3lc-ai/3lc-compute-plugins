@@ -26,24 +26,45 @@
           },
           "train_pct": {
             "default": 70,
-            "description": "random, stratified, grouped: the train part's percentage",
+            "description": "The train part's percentage. Only when mode is random, stratified or grouped.",
             "maximum": 98,
             "minimum": 1,
-            "type": "integer"
+            "type": "integer",
+            "when": {
+              "mode": [
+                "random",
+                "stratified",
+                "grouped"
+              ]
+            }
           },
           "val_pct": {
             "default": 20,
-            "description": "random, stratified, grouped: the validation part's percentage",
+            "description": "The validation part's percentage. Only when mode is random, stratified or grouped.",
             "maximum": 98,
             "minimum": 1,
-            "type": "integer"
+            "type": "integer",
+            "when": {
+              "mode": [
+                "random",
+                "stratified",
+                "grouped"
+              ]
+            }
           },
           "test_pct": {
             "default": 10,
-            "description": "random, stratified, grouped: the test part's percentage",
+            "description": "The test part's percentage. Only when mode is random, stratified or grouped.",
             "maximum": 98,
             "minimum": 0,
-            "type": "integer"
+            "type": "integer",
+            "when": {
+              "mode": [
+                "random",
+                "stratified",
+                "grouped"
+              ]
+            }
           },
           "seed": {
             "default": 42,
@@ -53,9 +74,14 @@
           },
           "group_column": {
             "default": "",
-            "description": "grouped: the column whose value keeps rows together; empty: each row alone",
+            "description": "The column whose value keeps rows together; empty: each row alone. Only when mode is grouped.",
             "maxLength": 200,
-            "type": "string"
+            "type": "string",
+            "when": {
+              "mode": [
+                "grouped"
+              ]
+            }
           },
           "keep_count": {
             "anyOf": [
@@ -68,21 +94,39 @@
               }
             ],
             "default": null,
-            "description": "weighted_subset: how many weighted rows to keep"
+            "description": "How many weighted rows to keep. Only when mode is weighted_subset, and required then.",
+            "required_in_mode": "Give a number of rows",
+            "when": {
+              "mode": [
+                "weighted_subset"
+              ]
+            }
           },
           "counts": {
-            "description": "binary_sweep: the rows at weight 1 in each revision",
+            "description": "The rows at weight 1 in each revision. Only when mode is binary_sweep, and required then.",
             "items": {
               "type": "integer"
             },
             "maxItems": 50,
-            "type": "array"
+            "required_in_mode": "Give at least one number of rows to weight",
+            "type": "array",
+            "when": {
+              "mode": [
+                "binary_sweep"
+              ]
+            }
           },
           "table_name": {
             "default": "",
-            "description": "weighted_subset: the new table's name; binary_sweep: the start of each new table's name",
+            "description": "The new table's name; for binary_sweep, the start of each new table's name. Only when mode is weighted_subset or binary_sweep.",
             "maxLength": 100,
-            "type": "string"
+            "type": "string",
+            "when": {
+              "mode": [
+                "weighted_subset",
+                "binary_sweep"
+              ]
+            }
           }
         },
         "required": [

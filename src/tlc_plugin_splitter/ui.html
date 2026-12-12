@@ -52,7 +52,7 @@
     <p>Divide a table into training, validation or test sets, or make sample-weight revisions of it.</p>
   </header>
 
-  <div class="card" id="splitter-form" style="margin-bottom:16px">
+  <div class="card" id="splitter-form" style="margin-bottom:16px" data-mode-field="mode">
     <div class="card-header"><div class="card-title">Table &amp; splits</div></div>
     <div class="card-body">
 
@@ -165,7 +165,6 @@
 (function() {
   'use strict';
 
-  var form = document.getElementById('splitter-form');
   var tableField = document.getElementById('splitter-table-url');
   var modeField = document.getElementById('splitter-mode');
   var nameField = document.getElementById('splitter-table-name');
@@ -174,16 +173,8 @@
   var valSlider = document.getElementById('splitter-val-slider');
   var testSlider = document.getElementById('splitter-test-slider');
 
-  // ── The fields of the chosen mode, and its line of help (the option's data-help) ──
-  // A field the mode doesn't use is hidden and disabled, so the browser's own checks skip it; the request model drops
-  // its value, and switching back shows it again.
-  function showMode() {
-    var mode = modeField.value;
-    Array.prototype.forEach.call(form.querySelectorAll('[data-modes]'), function(el) {
-      var shown = el.getAttribute('data-modes').split(' ').indexOf(mode) >= 0;
-      el.style.display = shown ? '' : 'none';
-      Array.prototype.forEach.call(el.querySelectorAll('[name]'), function(field) { field.disabled = !shown; });
-    });
+  // ── The chosen mode's line of help (the option's data-help); the runtime shows the mode's fields (data-modes) ──
+  function showHelp() {
     document.getElementById('splitter-mode-help').textContent = modeField.selectedOptions[0].getAttribute('data-help');
   }
 
@@ -224,7 +215,7 @@
   trainSlider.addEventListener('input', function() { syncSliders('train'); });
   valSlider.addEventListener('input', function() { syncSliders('val'); });
   testSlider.addEventListener('input', function() { syncSliders('test'); });
-  modeField.addEventListener('change', showMode);
+  modeField.addEventListener('change', showHelp);
 
   // ── What a split would make: Split's own check of the fields, as the job will run it ──
   function plural(n, word) { return n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's'); }
@@ -260,7 +251,7 @@
   }
 
   // ── Init ───────────────────────────────────────────────
-  showMode();
+  showHelp();
   syncSliders('train');
   window.PLUGIN_API.state.check(drawFacts);
 })();

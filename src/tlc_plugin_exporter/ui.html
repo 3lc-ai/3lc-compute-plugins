@@ -50,7 +50,7 @@
     <p>Choose a table, an export format and a destination.</p>
   </header>
 
-  <div class="card" id="exporter-form">
+  <div class="card" id="exporter-form" data-mode-field="format">
     <div class="card-header"><div class="card-title">Table &amp; output</div></div>
     <div class="card-body">
 
@@ -174,7 +174,6 @@
     field.dispatchEvent(new Event('change', {bubbles: true}));
   }
 
-  var form = byId('exporter-form');
   var tableField = byId('exporter-table-url');
   var formatField = byId('exporter-format');
   var cards = byId('exporter-format-grid').querySelectorAll('.format-card');
@@ -198,18 +197,12 @@
   }
   function extension() { var card = chosenCard(); return card ? card.getAttribute('data-extension') : ''; }
 
-  // ── The chosen format: its card pressed, its fields shown, the others' hidden and disabled ──
+  // ── The chosen format's card pressed; the runtime shows the format's fields (data-modes) ──
   function layout() {
     each(cards, function(card) {
       var chosen = card === chosenCard();
       card.setAttribute('aria-pressed', String(chosen));
       card.classList.toggle('active', chosen);
-    });
-    // In document order, so a group inside another follows the outer one.
-    each(form.querySelectorAll('[data-modes]'), function(el) {
-      var shown = el.getAttribute('data-modes').split(' ').indexOf(formatField.value) >= 0;
-      el.style.display = shown ? '' : 'none';
-      each(el.querySelectorAll('[name]'), function(field) { field.disabled = !shown; });
     });
   }
 

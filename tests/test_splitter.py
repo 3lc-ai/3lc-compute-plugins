@@ -7,7 +7,6 @@ from __future__ import annotations
 import sys
 import threading
 import types
-from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +24,7 @@ from tlc_plugin_sdk.request import RequestProblems, validate_request  # noqa: E4
 from tlc_plugin_sdk.shared import labels as sdk_labels  # noqa: E402
 
 from tlc_plugin_splitter import split  # noqa: E402
-from tlc_plugin_splitter.request import FIELD_MODES, MODES, SplitRequest  # noqa: E402
+from tlc_plugin_splitter.request import SplitRequest  # noqa: E402
 
 PLUGIN_DIR = Path(splitter.__file__).parent
 URL = "s3://b/projects/p/datasets/d/tables/initial"
@@ -439,58 +438,12 @@ def test_the_page_lists_its_jobs_under_the_form() -> None:
     assert page.index("</tlc-job-list>") < page.index('<details class="plugin-help">')
 
 
-class _FieldModes(HTMLParser):
-    """Each named field of the page, and the modes of the ``data-modes`` element around it (``None``: every mode)."""
-
-    FIELDS = frozenset({"input", "select", "textarea", "tlc-table-field"})
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.open: list[tuple[str, str | None]] = []
-        self.fields: dict[str, frozenset[str] | None] = {}
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        named = dict(attrs)
-        if tag in self.FIELDS and named.get("name"):
-            modes = next((modes for _, modes in reversed(self.open) if modes), None)
-            self.fields[str(named["name"])] = frozenset(modes.split()) if modes else None
-        if tag != "input":
-            self.open.append((tag, named.get("data-modes")))
-
-    def handle_endtag(self, tag: str) -> None:
-        while self.open and self.open.pop()[0] != tag:
-            pass
-
-
-def test_the_page_shows_each_field_in_the_modes_the_model_gives_it() -> None:
-    page = _FieldModes()
-    page.feed((PLUGIN_DIR / "ui.html").read_text(encoding="utf-8"))
-    assert page.fields == {name: FIELD_MODES.get(name) for name in SplitRequest.model_fields}
-
-
-def _modes_named(description: str) -> frozenset[str]:
-    """The modes a field's description names, for the tool: a clause (the text between "; ") whose head, before
-    ": ", is a comma-separated list of modes and nothing else. "The random seed: …" names none."""
-    named: set[str] = set()
-    for clause in description.split("; "):
-        head, colon, _ = clause.partition(": ")
-        modes = [mode.strip() for mode in head.split(",")]
-        if colon and all(mode in MODES for mode in modes):
-            named.update(modes)
-    return frozenset(named)
-
-
-def test_each_fields_description_names_the_modes_that_use_it() -> None:
-    for name, info in SplitRequest.model_fields.items():
-        assert _modes_named(info.description or "") == FIELD_MODES.get(name, frozenset()), name
-
-
 # What the page shows of a split: each part's rows beside its slider, the facts line, and the mode's fields.
 SHOWN = """() => ({
   rows: ['train', 'val', 'test'].map(name => document.getElementById('splitter-' + name + '-rows').textContent),
   facts: document.getElementById('splitter-facts').textContent,
   help: document.getElementById('splitter-mode-help').textContent,
-  fields: [...document.querySelectorAll('[data-modes]')].filter(el => el.style.display !== 'none')
+  fields: [...document.querySelectorAll('[data-modes]')].filter(el => !el.hidden)
     .map(el => el.querySelector('[name]').name),
   percents: ['train', 'val', 'test'].map(name => +document.getElementById('splitter-' + name + '-slider').value),
   bar: document.getElementById('splitter-bar-train').textContent,
@@ -505,6 +458,7 @@ ROOM = """id => ({
   below: document.querySelector('[data-start]').getBoundingClientRect().top,
 })"""
 REFUSED = "field => document.querySelector('[data-start]').title.startsWith(field + ':')"
+WAITS_FOR = "why => document.querySelector('[data-start]').title === why"
 WEIGHTED = [1.0] * 100 + [0.0] * 5
 
 
@@ -552,16 +506,12 @@ def test_the_page_shows_what_a_split_would_make_and_starts_it(monkeypatch: pytes
             {
                 "table_url": URL,
                 "mode": "random",
-                "group_column": "",
-                "keep_count": 40,
-                "counts": "",
-                "table_name": "",
                 "train_pct": 80,
                 "val_pct": 19,
                 "test_pct": 1,
                 "seed": 42,
             }
-        ], "the run body is the page's fields, nothing else"
+        ], "the run body is the mode's fields, nothing else: the rows to keep stay in their field, unsent"
         assert page.errors == []
 
 
@@ -570,9 +520,8 @@ def test_a_refusal_names_its_field_and_the_name_field_shows_the_names(monkeypatc
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
         page.set("#splitter-table-url", URL)
         page.set("#splitter-mode", "weighted_subset")
-        page.frame.wait_for_function(REFUSED, arg="Rows to Keep")
-        assert page.start_button()[2] == "Rows to Keep: Give a number of rows"
-        assert page.frame.evaluate(SHOWN)["name"] == "(Named from the mode)", "no check holds"
+        page.frame.wait_for_function(WAITS_FOR, arg="Fill in Rows to Keep to enable Split Table.")
+        assert page.frame.evaluate(SHOWN)["name"] == "(Named from the mode)", "no check is asked while it is empty"
 
         page.set("#splitter-mode", "binary_sweep")
         page.set("#splitter-counts", "60, 10, 20, 30, 40, 50")

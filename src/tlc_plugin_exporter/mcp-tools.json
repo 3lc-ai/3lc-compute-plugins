@@ -29,41 +29,62 @@
             "type": "string"
           },
           "columns": {
-            "description": "csv, xlsx: the columns to write, in this order; empty: every column, embeddings included",
+            "description": "The columns to write, in this order; empty: every column, embeddings included. Only when format is csv or xlsx.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "when": {
+              "format": [
+                "csv",
+                "xlsx"
+              ]
+            }
           },
           "separator": {
             "default": ",",
-            "description": "csv: what separates the columns; tab: a tab",
+            "description": "What separates the columns; tab: a tab. Only when format is csv.",
             "enum": [
               ",",
               ";",
               "tab"
             ],
-            "type": "string"
+            "type": "string",
+            "when": {
+              "format": [
+                "csv"
+              ]
+            }
           },
           "split": {
             "default": "train",
-            "description": "yolo: the split the table is; its images and labels go under images/<split> and labels/<split>",
+            "description": "The split the table is; its images and labels go under images/<split> and labels/<split>. Only when format is yolo.",
             "enum": [
               "train",
               "val",
               "test"
             ],
-            "type": "string"
+            "type": "string",
+            "when": {
+              "format": [
+                "yolo"
+              ]
+            }
           },
           "image_strategy": {
             "default": "copy",
-            "description": "yolo: ignore writes the labels only; copy copies the images beside them; symlink links them (not on Windows)",
+            "description": "ignore writes the labels only; copy copies the images beside them; symlink links them (not on Windows). Only when format is yolo.",
             "enum": [
               "ignore",
               "copy",
               "symlink"
             ],
-            "type": "string"
+            "type": "string",
+            "when": {
+              "format": [
+                "yolo"
+              ]
+            }
           },
           "weight_threshold": {
             "default": 0.0,
