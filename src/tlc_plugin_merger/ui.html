@@ -122,15 +122,22 @@
         count(made.rows, 'row') + '.';
   }
 
-  // A table the check could not open (its rows are null) says so in its row; the list counts the others' rows.
-  // Setting rowDetail fills every row's detail again, from an empty cell, and each row added after.
-  function drawRows(rows) {
-    var unread = {};
-    list.value.forEach(function(url, i) { if (rows && rows[i] === null) unread[url] = true; });
-    list.rowDetail = function(url, cell) {
-      if (unread[url]) cell.appendChild(el('span', 'merger-unread', 'can\'t be opened'));
-    };
+  // A table the check could not open (its rows are null) says so in its row; the list counts the others' rows, and
+  // marks a table it doesn't find "Not found" itself, which is said once. Setting rowDetail fills every row's detail
+  // again, from an empty cell, and each row added after.
+  var unread = {};
+  function markUnread(url, cell) {
+    if (unread[url] && list.missing.indexOf(url) < 0) cell.appendChild(el('span', 'merger-unread', 'can\'t be opened'));
   }
+  function drawRows(rows) {
+    unread = {};
+    list.value.forEach(function(url, i) { if (rows && rows[i] === null) unread[url] = true; });
+    list.rowDetail = markUnread;
+  }
+  // The list finds a table missing after the check answered: its mark goes.
+  list.addEventListener('change', function() {
+    if (list.value.join('\n') === drawnFor) list.rowDetail = markUnread;
+  });
 
   // Under the list: that the columns match, or a grid of the columns that are not in every table. Any other
   // refusal is said by the line under Merge Tables alone.

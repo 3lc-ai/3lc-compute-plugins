@@ -11,7 +11,7 @@ pytest.importorskip("tlc_plugin_merger")
 
 from test_merger import PLUGIN_DIR, TABLES, A, B, C, D, E, _fake_tlc, _Table
 from tlc_plugin_sdk.harness import PluginHarness, request_page_problems
-from tlc_plugin_sdk.page_harness import open_page
+from tlc_plugin_sdk.page_harness import GONE_TABLE, open_page
 
 
 def test_the_page_and_the_tool_are_the_request_model() -> None:
@@ -221,4 +221,24 @@ def test_a_table_that_cant_be_opened_says_so_in_its_row(monkeypatch: pytest.Monk
         page.set("#merger-table-name", "both")
         page.frame.wait_for_function("() => document.querySelector('[data-start]').title.includes('opened')")
         assert page.frame.evaluate(SHOWN)["rows"] == ["e can't be opened", "a", "b"], "once, the check answering again"
+        assert page.errors == []
+
+
+def test_a_table_the_list_marks_not_found_is_not_marked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The list says "Not found" in the row of a table it doesn't find, whether it finds that before or after the
+    check answered; Merge's "can't be opened" stays for a table only the check could not open."""
+    _tables(monkeypatch)
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.set("#merger-tables", [A, E, B], answered=True)
+        assert page.frame.evaluate(SHOWN)["rows"] == ["a", "e can't be opened", "b"]
+        page.frame.evaluate(
+            """url => { const list = document.getElementById('merger-tables');
+              Object.defineProperty(list, 'missing', {configurable: true, get: () => [url]});
+              list.dispatchEvent(new Event('change', {bubbles: true})); }""",
+            E,
+        )
+        assert page.frame.evaluate(SHOWN)["rows"] == ["a", "e", "b"], "found missing after the check answered"
+        page.frame.evaluate("() => { delete document.getElementById('merger-tables').missing; }")
+        page.set("#merger-tables", [A, GONE_TABLE, B], answered=True)
+        assert page.frame.evaluate(SHOWN)["rows"] == ["a", "table", "b"], "found missing before"
         assert page.errors == []

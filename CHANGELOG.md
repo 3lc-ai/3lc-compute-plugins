@@ -377,7 +377,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opened is named by its position, differing columns are named with the tables that lack them, columns of one
   name that hold different kinds of values are refused and named, and a first table in no dataset is refused.
   The job checks the same before it writes anything. The `/columns` route is gone: the table of differing
-  columns, and which tables can't be opened, come from the check. The box under the list says "Both tables
+  columns, and which tables can't be opened, come from the check; a table the list marks "Not found" isn't
+  also marked "can't be opened" in its row. The box under the list says "Both tables
   have the same 2 columns" ("All 3 tables have…") where it said "Schemas match — 2 columns", heads the table
   of differing columns "Columns not in every table", and keeps its room while the check is asked; it no
   longer says "Checking table compatibility…" then.
