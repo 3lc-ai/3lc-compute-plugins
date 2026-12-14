@@ -166,29 +166,21 @@ def test_rewrite_outside_the_requirements_is_refused() -> None:
         rf.rewrite_floors(source)
 
 
-class _Response(io.BytesIO):
-    def __enter__(self) -> _Response:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        self.close()
-
-
 def _release_json(version: str, *yanked: bool) -> bytes:
     files = [{"filename": f"3lc-{version}-{i}.whl", "yanked": y} for i, y in enumerate(yanked)]
     return json.dumps({"info": {"version": version}, "urls": files}).encode()
 
 
-def _urlopen(*answers: bytes | Exception) -> tuple[Callable[..., _Response], list[str]]:
+def _urlopen(*answers: bytes | Exception) -> tuple[Callable[..., io.BytesIO], list[str]]:
     calls: list[str] = []
     pending = list(answers)
 
-    def urlopen(url: str, timeout: float) -> _Response:
+    def urlopen(url: str, timeout: float) -> io.BytesIO:
         calls.append(url)
         answer = pending.pop(0)
         if isinstance(answer, Exception):
             raise answer
-        return _Response(answer)
+        return io.BytesIO(answer)
 
     return urlopen, calls
 

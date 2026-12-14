@@ -63,7 +63,8 @@ use an uncommitted editable overlay. Do not commit path sources or credentials.
 ```bash
 uv sync                       # SDK floor only
 uv sync --extra importer      # one plugin's deps (exactly what the host provisions into its venv)
-uv run ruff check .
+uvx ruff check . && uvx ruff format --check .   # what CI runs (ruff>=0.15,<0.16)
+uv sync --group dev && uv run ty check         # type check; config in ty.toml
 ```
 
 ## Where the rest of the context lives
@@ -75,5 +76,5 @@ how to build a plugin against the contract.
 ## Conventions
 
 Python 3.11+, uv, Hatchling, Litestar route handlers (`get_route_handlers()`), Ruff (line-length
-120), mypy `--strict` where deps allow. Google-style docstrings. SPDX header on new files
+120), ty for type checking (blocking in CI). Google-style docstrings. SPDX header on new files
 (`# Copyright <year> 3LC Inc.` / `# SPDX-License-Identifier: Apache-2.0`).

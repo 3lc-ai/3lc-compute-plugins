@@ -1,0 +1,16 @@
+# ty configuration: https://docs.astral.sh/ty/reference/configuration/
+
+[environment]
+python-version = "3.11"
+# Check every platform's branches, so a run gives the same result on each OS.
+python-platform = "all"
+
+[src]
+include = ["src", "tests", "scripts"]
+
+[analysis]
+# Imports that may not resolve where ty runs: a plugin's own extra, which the checked environment
+# (the base dependencies and the dev group) does not install.
+allowed-unresolved-imports = [
+    "openpyxl.**",
+]
