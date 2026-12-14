@@ -341,7 +341,9 @@ def plan_metrics(request: ImageMetricsRequest) -> Plan:
             names = list(taken.values())
             metrics = [metric for metric in request.metric_ids if any(m == metric for _, m in taken)]
             has = f"a column {names[0]}" if len(names) == 1 else f"columns {', '.join(names)}"
-            msg = f"Table {position} ({listed.name}) already has {has}: deselect {_and(metrics)}, or remove the table"
+            # Columns named as their metrics are named once.
+            which = ("it" if len(names) == 1 else "them") if names == metrics else _and(metrics)
+            msg = f"Table {position} ({listed.name}) already has {has}: deselect {which}, or remove the table"
             raise RequestProblems.one(msg, METRIC_IDS, facts=facts)
     return plan
 

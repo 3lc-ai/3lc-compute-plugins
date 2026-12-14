@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Image Metrics no longer replaces a column the table already has. A metric whose column a table already
   holds (measuring `photos-metrics` again, or a table with a `contrast` of its own) is refused: Compute
-  Metrics names the table and the columns, and says which metrics to deselect.
+  Metrics names the table and the columns, and asks to deselect those metrics or remove the table.
 
 - Image Metrics names a table whose rows can't be counted (a derived table whose input is gone) as one that
   can't be opened, by its position; the check used to fail with the error's text. Two spellings of one table

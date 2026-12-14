@@ -248,16 +248,21 @@ def test_a_table_whose_rows_cant_be_counted_cant_be_opened(monkeypatch: pytest.M
 def test_a_column_a_measurement_would_replace_is_refused_on_the_metrics(monkeypatch: pytest.MonkeyPatch) -> None:
     photos = _Table(PHOTOS, others=("contrast", "label"), image=["red.png", "blue.png"])
     scans = _Table(SCANS, others=("front_entropy", "back_contrast"), front=["red.png"], back=["blue.png"])
-    _fake_tlc(monkeypatch, photos, scans)
+    scores = _Table(SCORES, others=("contrast", "entropy"), image=["red.png"])
+    _fake_tlc(monkeypatch, photos, scans, scores)
     assert _refusal(_request(PHOTOS)).problems == [
         {
             "field": "metric_ids",
-            "message": "Table 1 (photos) already has a column contrast: deselect contrast, or remove the table",
+            "message": "Table 1 (photos) already has a column contrast: deselect it, or remove the table",
         }
     ]
     refusal = _refusal(_request(PHOTOS, SCANS, metric_ids=["entropy", "contrast", "mean_red"]))
     assert refusal.problems[0]["message"] == (
-        "Table 1 (photos) already has a column contrast: deselect contrast, or remove the table"
+        "Table 1 (photos) already has a column contrast: deselect it, or remove the table"
+    )
+    refusal = _refusal(_request(SCORES, metric_ids=["entropy", "contrast", "mean_red"]))
+    assert refusal.problems[0]["message"] == (
+        "Table 1 (scores) already has columns entropy, contrast: deselect them, or remove the table"
     )
     refusal = _refusal(_request(SCANS, metric_ids=["contrast", "mean_red", "entropy"]))
     assert refusal.problems[0]["message"] == (
