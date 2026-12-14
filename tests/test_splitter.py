@@ -589,15 +589,17 @@ def test_a_parts_row_count_keeps_its_room(monkeypatch: pytest.MonkeyPatch) -> No
         page.set("#splitter-table-url", URL)
         page.set("#splitter-mode", "grouped")
         page.set("#splitter-group-column", "video")
-        page.frame.wait_for_function("() => document.getElementById('splitter-train-rows').textContent.includes(',')")
+        page.frame.wait_for_function("() => document.getElementById('splitter-facts').textContent.includes('groups')")
+        assert page.frame.evaluate(FACTS) == "The table has 30 rows in 10 groups."
+        assert page.frame.evaluate("() => document.getElementById('splitter-train-rows').textContent") == "21 rows"
         room = page.frame.evaluate(ROOM, "splitter-train-rows")
         percent = page.frame.evaluate("() => document.getElementById('splitter-train-pct').offsetHeight")
-        assert room["height"] > percent, "'21 rows, 7 groups' wraps in its column"
+        assert room["height"] <= percent, "a part's rows take one line, as its percentage does"
 
         page.set("#splitter-train-slider", "60")
         asking = page.frame.evaluate(ROOM, "splitter-train-rows")
         assert (asking["height"], asking["below"]) == (room["height"], room["below"]), "at a slider step"
-        page.frame.wait_for_function("() => document.getElementById('splitter-train-rows').textContent.includes(',')")
+        page.frame.wait_for_function("() => document.getElementById('splitter-train-rows').textContent !== ''")
         room = page.frame.evaluate(ROOM, "splitter-train-rows")
 
         page.set("#splitter-group-column", "vide")

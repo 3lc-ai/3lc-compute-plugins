@@ -289,7 +289,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   worker checks them before the split runs: a refused field fails the job with Split's sentence, and nothing
   is written. The `split` MCP tool (`mcp-tools.json`, written from the model) takes the same arguments. As
   the fields change, the page asks Split what the split would make (`PLUGIN_API.state.check`), the rows each
-  part gets (and its groups), or why it can't be made, which Split Table then says, led by the field it is
+  part gets (and the table's groups, when they are what the percentages count), or why it can't be made,
+  which Split Table then says, led by the field it is
   about ("Counts: Give different numbers, each 1 or more"). A value left in a field the chosen mode doesn't
   use is neither sent nor waited for, stays in its field for when the mode comes back, and is ignored by the
   tool. An empty seed is 42.

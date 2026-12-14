@@ -41,6 +41,7 @@
 }
 .splitter-slider-row .row-count {
   width: var(--splitter-count); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .splitter-why { margin-top: 6px; line-height: 1.5; }
@@ -234,16 +235,19 @@
   function drawFacts(verdict) {
     var facts = (verdict && verdict.ok && verdict.facts) || {};
     var parts = facts.parts || {};
-    var groups = facts.groups || {};
+    // A part's rows, in every mode: one line in a column of one width. Where the percentages count groups, the
+    // groups are the table's, on the line below.
     Object.keys(sliders).forEach(function(name) {
-      var cell = document.getElementById('splitter-' + name + '-rows'), n = parts[name];
-      cell.textContent = n == null ? ''
-        : count(n, 'row') + (groups[name] != null ? ', ' + count(groups[name], 'group') : '');
+      var n = parts[name];
+      document.getElementById('splitter-' + name + '-rows').textContent = n == null ? '' : count(n, 'row');
     });
     nameField.placeholder = facts['table name'] || facts['table names start with'] || NO_NAME;
     var line = '';
     if (facts.rows != null) {
-      line = 'The table has ' + count(facts.rows, 'row') + '.';
+      var groups = facts.groups ? Object.keys(facts.groups).reduce(function(sum, name) {
+        return sum + facts.groups[name];
+      }, 0) : null;
+      line = 'The table has ' + count(facts.rows, 'row') + (groups == null ? '' : ' in ' + count(groups, 'group')) + '.';
       if (facts['label column']) line += ' Stratified by ' + facts['label column'] + '.';
       if (facts['weighted rows'] != null) line += ' ' + count(facts['weighted rows'], 'row') + ' weighted. ' + makes(parts);
     }
