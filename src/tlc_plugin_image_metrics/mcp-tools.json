@@ -24,7 +24,7 @@
               "saturation",
               "entropy"
             ],
-            "description": "The metrics to compute, by id. Brightness & Exposure: brightness, overexposure, underexposure, dynamic_range; Sharpness & Noise: sharpness, noise_estimate, edge_density; Color: contrast, saturation, colorfulness, mean_red, mean_green, mean_blue; Information: entropy; Geometry: width, height, aspect_ratio, area",
+            "description": "The metrics to compute, by id:\n- brightness (Brightness & Exposure): Mean luminance (0-255).\n- overexposure (Brightness & Exposure, %): Fraction of near-white pixels (>240).\n- underexposure (Brightness & Exposure, %): Fraction of near-black pixels (<15).\n- dynamic_range (Brightness & Exposure): Difference between 95th and 5th percentile intensity.\n- sharpness (Sharpness & Noise): Laplacian variance — measures edge strength.\n- noise_estimate (Sharpness & Noise): Estimated sensor noise via median absolute deviation.\n- edge_density (Sharpness & Noise, %): Fraction of pixels that are edges.\n- contrast (Color): Standard deviation of luminance.\n- saturation (Color): Mean HSV saturation (0-255).\n- colorfulness (Color): Hasler & Süsstrunk colorfulness metric.\n- mean_red (Color): Mean of the red channel (0-255).\n- mean_green (Color): Mean of the green channel (0-255).\n- mean_blue (Color): Mean of the blue channel (0-255).\n- entropy (Information, bits): Shannon entropy of the grayscale histogram.\n- width (Geometry, px): Image width in pixels.\n- height (Geometry, px): Image height in pixels.\n- aspect_ratio (Geometry): Width / height.\n- area (Geometry, px): Total pixel count (width × height).",
             "items": {
               "enum": [
                 "brightness",
@@ -56,11 +56,6 @@
             "description": "Appended to each table's name, after a hyphen, to name its new table",
             "maxLength": 100,
             "minLength": 1,
-            "type": "string"
-          },
-          "config_id": {
-            "default": "",
-            "description": "The saved preset the page's form came from, whose last use the run records; leave it empty",
             "type": "string"
           }
         },

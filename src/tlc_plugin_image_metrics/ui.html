@@ -125,7 +125,7 @@
       <button type="button" class="btn btn-xs btn-secondary" id="image-metrics-select-none">Clear</button>
       <button type="button" class="btn btn-xs btn-secondary" id="image-metrics-select-recommended">Recommended</button>
     </div>
-    <div class="form-help" style="margin-bottom:8px">The recommended metrics are selected to start with. Click a metric to select or deselect it.</div>
+    <div class="form-help" style="margin-bottom:8px">Click a metric to select or deselect it.</div>
     <!-- The chosen metrics, one id per line; the cards under it are how a person sees and edits them. -->
     <textarea id="image-metrics-metric-ids" name="metric_ids" hidden></textarea>
     <div id="image-metrics-metrics-container"></div>
@@ -149,8 +149,9 @@
         <div class="form-help" id="image-metrics-facts" data-check-room></div>
       </div>
     </div>
-    <!-- The preset the form is unchanged from, which the run stamps as used; set as the job starts. -->
-    <input type="text" id="image-metrics-config-id" name="config_id" hidden>
+    <!-- The preset the form is unchanged from, which the run stamps as used; set as the job starts. Its name is a
+         host key's: the run body carries it, the request model and the tool never do. -->
+    <input type="text" id="image-metrics-config-id" name="_config_id" hidden>
     <div class="plugin-action-bar">
       <button type="button" class="btn btn-primary" data-start aria-describedby="image-metrics-run-why" disabled>
         Compute Metrics
@@ -254,10 +255,10 @@
   metricsField.addEventListener('input', drawChosen);
 
   /* ── The tables: the Hub's table list, each row with what the check found of its table ── */
-  // What the last answer of the check that listed a table found of it: its rows (null: it can't be opened) and
-  // its image columns (null: they could not be read).
+  // What the last answer of the check that listed the tables found of each: its rows (null: it can't be opened) and
+  // its image columns (null: they could not be read). Rows keep it through the edits until the next answer.
   var found = Object.create(null);
-  var asking = true;  // no answer of the check holds for the form as it is
+  var asking = false;  // the runtime's: an answer of the check is on its way
 
   function drawRow(url, cell) {
     var table = found[url], columns = table && table.columns;
@@ -265,11 +266,14 @@
     if (!table) {
       if (asking) cell.appendChild(el('span', 'image-metrics-cols-note', 'detecting…'));
     } else if (table.rows === null) {
-      cell.appendChild(el('span', 'image-metrics-cols-note error', 'can\'t be opened'));
+      // A table the list marks "Not found" is said once, by the list.
+      if (tables.missing.indexOf(url) < 0) {
+        cell.appendChild(el('span', 'image-metrics-cols-note error', 'can\'t be opened'));
+      }
     } else if (columns === null) {
-      cell.appendChild(el('span', 'image-metrics-cols-note error', 'columns not read'));
+      cell.appendChild(el('span', 'image-metrics-cols-note error', 'columns can\'t be read'));
     } else if (!columns.length) {
-      cell.appendChild(el('span', 'image-metrics-cols-note error', 'No image columns'));
+      cell.appendChild(el('span', 'image-metrics-cols-note error', 'no image columns'));
     } else {
       columns.forEach(function(column) {
         cell.appendChild(el('span', 'image-metrics-col-chip', column));
@@ -287,17 +291,20 @@
 
   // What the check found: each table's image columns in its row, also when it refuses the tables, and the tables
   // the job would make.
-  function drawFacts(verdict) {
+  function drawFacts(verdict, isAsking) {
     var facts = (verdict && verdict.facts) || {};
-    asking = !verdict;
+    asking = isAsking;
     var columns = facts['image columns per table'];
     if (columns) {
+      found = Object.create(null);
       tables.value.forEach(function(url, i) { found[url] = { rows: facts['rows per table'][i], columns: columns[i] }; });
     }
     tables.rowDetail = drawRow;  // the list fills every row again
     var line = document.getElementById('image-metrics-facts');
     line.textContent = verdict && verdict.ok ? makes(facts['new tables'], facts.images) : '';
   }
+  // The list finds a table missing after the check answered: the row's own mark goes.
+  tables.addEventListener('change', function() { tables.rowDetail = drawRow; });
 
   /* ── Presets: the SDK's preset bar (SDK guide → Presets) over the form's named fields. A run never saves one. ── */
   // The bar opens the form on its draft or the defaults once its list has loaded. A form that changed before then
@@ -305,21 +312,23 @@
   var opening = true, edited = false;
   page.addEventListener('input', function() { if (opening) edited = true; }, true);
 
+  // Default settings: the model's defaults, as the form starts with them. Its keys are the fields a preset holds.
+  function presetDefaults() {
+    return { table_urls: [], metric_ids: RECOMMENDED.slice(), output_name_suffix: suffixField.defaultValue };
+  }
+
   function presetValues() {
-    var values = API.state.values();
-    return { metric_ids: chosen(), output_name_suffix: values.output_name_suffix, table_urls: values.table_urls };
+    var values = API.state.values(), preset = {};
+    Object.keys(presetDefaults()).forEach(function(name) { preset[name] = values[name]; });
+    preset.metric_ids = chosen();  // a list in a preset, as the model takes it
+    return preset;
   }
 
   function applyPreset(values) {
     if (opening && edited) return;  // the form came back to a kept page, or was edited, before the bar opened it
-    ['table_urls', 'metric_ids', 'output_name_suffix'].forEach(function(name) {
+    Object.keys(presetDefaults()).forEach(function(name) {
       if (values[name] !== undefined) API.state.set(name, values[name]);
     });
-  }
-
-  // Default settings: the model's defaults, as the form starts with them.
-  function presetDefaults() {
-    return { metric_ids: RECOMMENDED.slice(), output_name_suffix: suffixField.defaultValue, table_urls: [] };
   }
 
   // The tables the page was opened for: a new setup with them, never a draft.

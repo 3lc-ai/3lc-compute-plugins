@@ -17,6 +17,10 @@ from tlc_plugin_image_metrics.measure import plan_metrics
 from tlc_plugin_image_metrics.metrics import METRICS
 from tlc_plugin_image_metrics.request import ImageMetricsRequest
 
+#: The run body's key for the preset the page's form came from: the page's to send (a hidden field), never the
+#: request's, so the tool never offers it.
+PRESET_ID = "_config_id"
+
 
 def _stamp_last_run(config_id: str) -> None:
     """Record that the preset ``config_id`` was used for a finished run (best-effort, as the list shows it).
@@ -63,7 +67,7 @@ class ImageMetricsPlugin(ComputePlugin):
         """Measure the tables the plan says, one after another, reporting each new table as ``tables``.
 
         Its summary says what was measured and which images of each table could not be read, and why; a job stopped
-        before its first table has none. A run that made every table stamps the preset it came from (``config_id``).
+        before its first table has none. A run that made every table stamps the preset it came from (:data:`PRESET_ID`).
         """
         request: ImageMetricsRequest = ctx.request
         ctx.progress(percent=0, label="Opening the tables")
@@ -72,7 +76,7 @@ class ImageMetricsPlugin(ComputePlugin):
         if not done:
             return
         if len(done) == len(plan.tables):
-            _stamp_last_run(request.config_id)
+            _stamp_last_run(str(ctx.params.get(PRESET_ID) or ""))
         ctx.output("summary", plan.summary(done, stopped=ctx.cancelled))
 
     def get_route_handlers(self) -> list[Any]:

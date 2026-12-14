@@ -14,6 +14,8 @@ from pathlib import Path
 
 from tlc_plugin_sdk.shared.config_store import PluginConfigStore
 
+from tlc_plugin_image_metrics.request import SUFFIX
+
 
 @dataclass
 class ImageMetricsConfig:
@@ -22,7 +24,7 @@ class ImageMetricsConfig:
     id: str = ""
     name: str = ""
     metric_ids: list[str] = field(default_factory=list)
-    output_name_suffix: str = "metrics"
+    output_name_suffix: str = SUFFIX
     table_urls: list[str] = field(default_factory=list)  # the preset's tables
     created: str = ""
     last_run: str | None = None

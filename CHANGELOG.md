@@ -33,6 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   can't be opened, by its position; the check used to fail with the error's text. Two spellings of one table
   (`~/data/photos` and its full path) are a repeat in its list.
 
+- Image Metrics fails a job when no image of a column could be read, also when some of the column's rows have no
+  image. Those rows hid the failure, and the job wrote a table without a single value in the column's metrics.
+
+- Image Metrics' Edge Density no longer says it uses Canny, which it never did: it counts the pixels PIL's edge
+  filter finds.
+
 - A COCO import of several splits keeps every split's images. The URL alias followed the first split's images
   folder once the project name was typed after the annotations path, so the other splits' tables pointed
   their images at that folder. The alias now stays on the dataset's root. A single annotations file's alias
@@ -66,6 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Image Metrics measures Sharpness and Noise Estimate together faster: the edge filter both read is computed
+  once per image.
 - Requires plugin SDK 0.7 (`3lc-compute-plugin-sdk>=0.7.0,<0.8.0`), so the plugins' workers get its
   worker (a job's outcome survives a controller that disconnects or restarts mid-run) and its Browse
   panel (`mode: "any"` picks a file or a folder). Every plugin's `min_service_version` is 1.2.0: a 1.1
@@ -329,22 +337,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   over, on the default settings.
 - **Image Metrics' page, its job and its MCP tool take one request.** The fields are those of
   `ImageMetricsRequest`: `table_urls`, `metric_ids` (the page keeps them as text, one per line; the
-  recommended metrics are the default), `output_name_suffix` and `config_id` (the preset the form came from,
-  whose last use the run records). `image_columns` is gone from the run body: the job measures every image
+  recommended metrics are the default) and `output_name_suffix`. The preset the form came from goes beside them
+  as `_config_id`, whose last use the run records: it is no field of the request, and the tool doesn't take it.
+  `image_columns` is gone from the run body: the job measures every image
   column of each table. A key the request doesn't have is refused, and so is a metric there is none of. The
-  `image_metrics` MCP tool (`mcp-tools.json`, written from the model) takes the same arguments.
+  `image_metrics` MCP tool (`mcp-tools.json`, written from the model) takes the same arguments, and says what
+  each metric measures.
 - **One Image Metrics job measures every listed table**, one after another, where each table was a job of
   its own. Each new table is reported as the `tables` output (name, URL, rows and the columns written) as
   soon as it is written, and Open opens the first. A stop ends the work before the next table or between two
   images, and the table being measured is not written. A job stopped or failed between tables says which it
-  made ("Measured 1 of 3 tables: photos-metrics. scans-metrics failed."), and one stopped too late to prevent
-  its last table says it finished before it could be stopped.
+  made ("Measured 1 of 3 tables: photos-metrics (400 rows). scans-metrics failed."), and one stopped too late to
+  prevent its last table says it finished before it could be stopped.
 - **Image Metrics checks the tables as the job will.** As the form changes, the page asks Image Metrics what
   the job would measure (`PLUGIN_API.state.check`): each table's image columns in its row, and a line naming
   the new tables and the images to measure. A table that can't be opened or has no image columns is named by
   its position, and Compute Metrics says so in the words the job and the tool use; the job checks the same
   before it writes anything. A table that opens but whose columns could not be read says so in its row
-  ("columns not read"), and Compute Metrics says to try again; the job used to look for them itself.
+  ("columns can't be read"), and Compute Metrics says to try again; the job used to look for them itself.
   The `/metrics` and `/detect-columns` routes are gone: the metrics are in the page as it is
   served, and each table's image columns come from the check.
 - **Image Metrics lists its jobs under the form.** The jobs under way and the last that ended, whoever

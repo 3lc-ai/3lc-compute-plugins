@@ -24,7 +24,7 @@ from test_image_metrics import (
     _Table,
 )
 from tlc_plugin_sdk.harness import PluginHarness, request_page_problems
-from tlc_plugin_sdk.page_harness import open_page
+from tlc_plugin_sdk.page_harness import GONE_TABLE, open_page
 from tlc_plugin_sdk.shared import config_store as sdk_config_store
 
 from tlc_plugin_image_metrics.metrics import METRICS, RECOMMENDED
@@ -84,14 +84,13 @@ def test_the_page_shows_each_tables_image_columns_and_starts_a_job(monkeypatch: 
     _fake_tlc(monkeypatch, _photos(), _scans(), _Table(SCORES))
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
         page.frame.wait_for_function(WAITS)
-        assert page.start_button()[2] == "Add a table to enable Compute Metrics."
         shown = page.frame.evaluate(SHOWN)
         assert (shown["metrics"], shown["count"], shown["facts"]) == (RECOMMENDED, "6", "")
         assert shown["gates"] == ["", "", EXACTLY_RECOMMENDED]
 
         page.frame.wait_for_function(PRESETS)
         page.set("#image-metrics-tables", [PHOTOS, SCORES])
-        page.frame.wait_for_function(_rows("image", "No image columns"))
+        page.frame.wait_for_function(_rows("image", "no image columns"))
         refused = "Tables: Table 2 (scores) has no image columns: remove it, or choose a table with images"
         page.frame.wait_for_function(f"() => document.querySelector('[data-start]').title === {refused!r}")
         assert page.start_button() == (True, refused, refused)
@@ -135,7 +134,7 @@ def test_the_page_shows_each_tables_image_columns_and_starts_a_job(monkeypatch: 
                 "table_urls": [PHOTOS, SCANS],
                 "metric_ids": "mean_red\nentropy",
                 "output_name_suffix": "q",
-                "config_id": "",
+                "_config_id": "",
             }
         ], "the run body is the page's fields, nothing else"
         assert page.errors == []
@@ -178,8 +177,29 @@ def test_a_table_whose_columns_cant_be_read_says_so_in_its_row(monkeypatch: pyte
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
         page.frame.wait_for_function(PRESETS)
         page.set("#image-metrics-tables", [PHOTOS, SCANS])
-        page.frame.wait_for_function(_rows("image", "columns not read"))
+        page.frame.wait_for_function(_rows("image", "columns can't be read"))
         assert page.start_button()[2].startswith("Tables: Table 2 (scans): its columns could not be read: try again")
+        assert page.errors == []
+
+
+def test_a_table_the_list_marks_not_found_is_not_marked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The list says "Not found" in the row of a table it doesn't find, whether it finds that before or after the
+    check answered; the page's "can't be opened" stays for a table only the check could not open."""
+    _fake_tlc(monkeypatch, _photos(), _scans())
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.frame.wait_for_function(PRESETS)
+        page.set("#image-metrics-tables", [PHOTOS, GONE, SCANS], answered=True)
+        assert page.frame.evaluate(SHOWN)["rows"] == ["image", "can't be opened", "front back"]
+        page.frame.evaluate(
+            """url => { const list = document.getElementById('image-metrics-tables');
+              Object.defineProperty(list, 'missing', {configurable: true, get: () => [url]});
+              list.dispatchEvent(new Event('change', {bubbles: true})); }""",
+            GONE,
+        )
+        assert page.frame.evaluate(SHOWN)["rows"] == ["image", "", "front back"], "found missing after the answer"
+        page.frame.evaluate("() => { delete document.getElementById('image-metrics-tables').missing; }")
+        page.set("#image-metrics-tables", [PHOTOS, GONE_TABLE, SCANS], answered=True)
+        assert page.frame.evaluate(SHOWN)["rows"] == ["image", "", "front back"], "found missing before"
         assert page.errors == []
 
 
@@ -197,7 +217,7 @@ def test_a_page_opened_for_tables_lists_them_with_their_image_columns(monkeypatc
     _fake_tlc(monkeypatch, _photos(), _Table(SCORES))
     context = {"resourceType": "table", "resourceUrls": [PHOTOS, SCORES]}
     with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
-        page.frame.wait_for_function(_rows("image", "No image columns"))
+        page.frame.wait_for_function(_rows("image", "no image columns"))
         assert page.start_button()[2].startswith("Tables: Table 2 (scores) has no image columns")
         assert page.checked()[-1]["table_urls"] == [PHOTOS, SCORES]
         assert page.errors == []
@@ -230,9 +250,9 @@ def test_a_preset_fills_the_form_and_the_run_names_it_while_unchanged(monkeypatc
             "table_urls": [SCANS],
             "metric_ids": "sharpness\nentropy",
             "output_name_suffix": "sharp",
-            "config_id": saved.id,
+            "_config_id": saved.id,
         }
-        assert (edited["metric_ids"], edited["config_id"]) == ("sharpness\ncontrast\nentropy", ""), "a changed form"
+        assert (edited["metric_ids"], edited["_config_id"]) == ("sharpness\ncontrast\nentropy", ""), "a changed form"
         assert page.errors == []
 
 

@@ -9,7 +9,7 @@ the host's. Handlers are ``def`` (Litestar runs them in a threadpool) because th
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from typing import TYPE_CHECKING, Any
 
 from litestar import get, post
@@ -33,18 +33,9 @@ def get_route_handlers() -> list[BaseRouteHandler]:
     def save_config(data: dict[str, Any]) -> dict[str, Any]:
         from tlc_plugin_image_metrics.config_store import ImageMetricsConfig, config_store
 
-        store = config_store()
-        config = store.save_config(
-            ImageMetricsConfig(
-                id=data.get("id", ""),
-                name=data.get("name", "Untitled"),
-                metric_ids=data.get("metric_ids", []),
-                output_name_suffix=data.get("output_name_suffix", "metrics"),
-                table_urls=[str(u) for u in (data.get("table_urls") or [])],
-                created=data.get("created", ""),
-                last_run=data.get("last_run"),
-            )
-        )
+        # The preset as the bar sends it: the config's own fields, each missing one at the config's default.
+        known = {field.name for field in fields(ImageMetricsConfig)}
+        config = config_store().save_config(ImageMetricsConfig(**{k: v for k, v in data.items() if k in known}))
         return {"id": config.id, "created": config.created}
 
     @post("/configs/{config_id:str}/delete", status_code=200, sync_to_thread=True)

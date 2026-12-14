@@ -242,7 +242,8 @@ class Plan:
                             percent=round(100 * (measured + done) / self.images, 1),
                             label=f"{listed.name}: {done} of {count(listed.images, 'image')}",
                         )
-            if listed.rows and unread == listed.rows:
+            # A row without a path has no image to read; a column with images, none of which could be read, fails.
+            if unread and unread == sum(1 for path in paths if path):
                 ctx.fail(
                     f"No image in column '{column}' of {listed.name} could be read: check the table's aliases and "
                     "the storage's credentials"
@@ -284,7 +285,8 @@ class Plan:
         """
         made = [m.table for m in done]
         if len(done) < len(self.tables):
-            message = f"Measured {len(done)} of {len(self.tables)} tables: {', '.join(t.name for t in made)}. "
+            listed = ", ".join(f"{t.name} ({count(t.rows, 'row')})" for t in made)
+            message = f"Measured {len(done)} of {len(self.tables)} tables: {listed}. "
             message += f"{failed} failed." if failed else "The job was stopped."
         elif stopped:
             message = "The job finished before it could be stopped. " + self.message(made)
@@ -294,9 +296,7 @@ class Plan:
             "images": sum(m.listed.images for m in done),
             "metrics": len(self.request.metric_ids),
         }
-        details.update({
-            f"images of {m.listed.name} that could not be read": m.unreadable for m in done if m.unreadable
-        })
+        details.update({f"images of {m.listed.name} not measured": m.unreadable for m in done if m.unreadable})
         return {"message": message, "details": details}
 
 

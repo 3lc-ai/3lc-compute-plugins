@@ -140,7 +140,7 @@ def _refusal(request: ImageMetricsRequest) -> RequestProblems:
 
 def test_a_request_measures_the_recommended_metrics_into_tables_named_metrics() -> None:
     request = _request()
-    assert (request.metric_ids, request.output_name_suffix, request.config_id) == (RECOMMENDED, "metrics", "")
+    assert (request.metric_ids, request.output_name_suffix) == (RECOMMENDED, "metrics")
     assert RECOMMENDED == ["brightness", "sharpness", "noise_estimate", "contrast", "saturation", "entropy"]
 
 
@@ -182,6 +182,7 @@ def test_what_the_host_or_the_launch_context_adds_is_not_a_field() -> None:
         "title": "x",
         "run_target": {"target": "local"},
         "_identity": {},
+        "_config_id": "p1",
     }
     assert validate_request(ImageMetricsRequest, body) == _request()
     with pytest.raises(RequestProblems, match="image_columns"):
@@ -350,7 +351,6 @@ def test_a_job_measures_each_table_into_a_new_one(monkeypatch: pytest.MonkeyPatc
         "table_urls": [PHOTOS, SCANS],
         "metric_ids": ["mean_red", "mean_blue"],
         "output_name_suffix": "metrics",
-        "config_id": "",
     }
     assert outputs["tables"] == [
         {"name": "photos-metrics", "url": TABLES + "photos-metrics", "rows": 2, "columns": ["mean_red", "mean_blue"]},
@@ -366,7 +366,7 @@ def test_a_job_measures_each_table_into_a_new_one(monkeypatch: pytest.MonkeyPatc
         "details": {
             "images": 8,
             "metrics": 2,
-            "images of scans that could not be read": "1: could not be read: row 1 (front)",
+            "images of scans not measured": "1: could not be read: row 1 (front)",
         },
     }
     assert [e["run_url"] for e in events if e["event"] == "result"] == [TABLES + "photos-metrics"]
@@ -422,7 +422,7 @@ def test_a_run_from_a_preset_stamps_its_last_use(monkeypatch: pytest.MonkeyPatch
     _fake_tlc(monkeypatch, _photos())
     monkeypatch.setattr(sdk_config_store, "CONFIG_ROOT", tmp_path)
     saved = config_store().save_config(ImageMetricsConfig(name="Quality check", metric_ids=["brightness"]))
-    assert _run({"table_urls": [PHOTOS], "config_id": saved.id})[-1]["event"] == "done"
+    assert _run({"table_urls": [PHOTOS], "_config_id": saved.id})[-1]["event"] == "done"
     stamped = config_store().get_config(saved.id)
     assert stamped is not None and stamped.last_run
 
@@ -444,6 +444,19 @@ def test_a_column_none_of_whose_images_can_be_read_fails_the_job(monkeypatch: py
         "No image in column 'image' of photos could be read: check the table's aliases and the storage's credentials"
     )
     assert written == {}
+
+
+def test_rows_without_an_image_dont_hide_a_column_none_of_whose_images_can_be_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    written = _fake_tlc(monkeypatch, _Table(PHOTOS, image=["lost.png", "", "gone.png"]))
+    message = _run({"table_urls": [PHOTOS]})[-1]["message"]
+    assert message.startswith("No image in column 'image' of photos could be read")
+    assert written == {}
+    for paths in (["red.png", "", "lost.png"], ["", ""]):
+        written = _fake_tlc(monkeypatch, _Table(PHOTOS, image=paths))
+        assert _run({"table_urls": [PHOTOS]})[-1]["event"] == "done", paths
+        assert list(written) == [TABLES + "photos-metrics"], "an image measured, or no image to measure"
 
 
 def _write_fails(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
@@ -481,7 +494,7 @@ def test_a_job_that_fails_says_which_tables_it_made_first(monkeypatch: pytest.Mo
     assert list(written) == [TABLES + "photos-metrics"]
     assert [e["run_url"] for e in events if e["event"] == "result"] == [TABLES + "photos-metrics"]
     assert _outputs(events)["summary"] == {
-        "message": "Measured 1 of 2 tables: photos-metrics. scans-metrics failed.",
+        "message": "Measured 1 of 2 tables: photos-metrics (2 rows). scans-metrics failed.",
         "details": {"images": 2, "metrics": 6},
     }
     assert events[-1]["message"].startswith("scans-metrics could not be written: ")
@@ -525,7 +538,7 @@ def test_a_stop_while_a_table_is_measured_writes_the_tables_before_it(
     assert [[t["name"] for t in e["value"]] for e in events if e.get("name") == "tables"] == [["photos-metrics"]]
     assert [e["value"] for e in events if e.get("name") == "summary"] == [
         {
-            "message": "Measured 1 of 2 tables: photos-metrics. The job was stopped.",
+            "message": "Measured 1 of 2 tables: photos-metrics (2 rows). The job was stopped.",
             "details": {"images": 2, "metrics": 6},
         }
     ]

@@ -12,8 +12,12 @@ from pydantic import BaseModel, Field, field_validator
 from tlc_plugin_sdk.request import RunRequest
 from tlc_plugin_sdk.shared.tables import TableName, TableUrls, table_label
 from tlc_plugin_sdk.shared.url_utils import normalize_url
+from tlc_plugin_sdk.words import count
 
-from tlc_plugin_image_metrics.metrics import ALL_METRIC_IDS, CATEGORIES, METRIC_BY_ID, METRICS, RECOMMENDED
+from tlc_plugin_image_metrics.metrics import ALL_METRIC_IDS, METRIC_BY_ID, METRICS, RECOMMENDED
+
+#: What a new table's name ends with, after its table's name and a hyphen, unless a request says otherwise.
+SUFFIX = "metrics"
 
 
 class MeasuredTable(BaseModel):
@@ -25,10 +29,12 @@ class MeasuredTable(BaseModel):
     columns: list[str] = Field(description="The columns the measurements were written to")
 
 
-def _by_category() -> str:
-    """The metric ids by category, as the tool's description lists them."""
-    return "; ".join(
-        f"{category}: {', '.join(m.id for m in METRICS if m.category == category)}" for category in CATEGORIES
+def _each_metric() -> str:
+    """Each metric as the tool's description lists it: its id, its category and unit, and what it measures (the first
+    sentence of what its card says)."""
+    return "\n".join(
+        f"- {m.id} ({m.category}{', ' + m.unit if m.unit else ''}): {m.description.split('. ')[0].rstrip('.')}."
+        for m in METRICS
     )
 
 
@@ -54,18 +60,14 @@ class ImageMetricsRequest(RunRequest):
     )
     metric_ids: list[str] = Field(
         list(RECOMMENDED),
-        description=f"The metrics to compute, by id. {_by_category()}",
+        description=f"The metrics to compute, by id:\n{_each_metric()}",
         # Said in the tool's schema; refused in this model's own words (_known_metrics).
         json_schema_extra={"minItems": 1, "items": {"type": "string", "enum": list(ALL_METRIC_IDS)}},
     )
     output_name_suffix: TableName = Field(
-        "metrics",
+        SUFFIX,
         description="Appended to each table's name, after a hyphen, to name its new table",
         json_schema_extra={"minLength": 1},
-    )
-    config_id: str = Field(
-        "",
-        description="The saved preset the page's form came from, whose last use the run records; leave it empty",
     )
 
     @field_validator("metric_ids", mode="before")
@@ -112,5 +114,4 @@ class ImageMetricsRequest(RunRequest):
         name = table_label(self.table_urls[0])
         more = len(self.table_urls) - 1
         tables = f"{name} and {more} more" if more else name
-        metrics = len(self.metric_ids)
-        return f"{tables} · {metrics} metric{'' if metrics == 1 else 's'}"
+        return f"{tables} · {count(len(self.metric_ids), 'metric')}"
