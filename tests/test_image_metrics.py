@@ -106,15 +106,15 @@ def _fake_tlc(
     def load_image(path: str) -> Any:
         return Image.new("RGB", (4, 4), COLORS[path])
 
-    fake = types.ModuleType("tlc")
-    fake.Table = types.SimpleNamespace(from_url=lambda url: by_url[str(url)])  # type: ignore[attr-defined]
-    fake.schemas = types.SimpleNamespace(Float32Schema=lambda: "float32")  # type: ignore[attr-defined]
-    edited = types.ModuleType(EDITED_TABLE)
-    edited.EditedTable = EditedTable  # type: ignore[attr-defined]
+    fake = types.SimpleNamespace(
+        Table=types.SimpleNamespace(from_url=lambda url: by_url[str(url)]),
+        schemas=types.SimpleNamespace(Float32Schema=lambda: "float32"),
+    )
+    edited = types.SimpleNamespace(EditedTable=EditedTable)
     for name in ("tlc._core", "tlc._core.objects", "tlc._core.objects.tables", "tlc._core.objects.tables.from_table"):
         monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
     monkeypatch.setitem(sys.modules, "tlc", fake)
-    monkeypatch.setitem(sys.modules, edited.__name__, edited)
+    monkeypatch.setitem(sys.modules, EDITED_TABLE, edited)
     monkeypatch.setattr(
         sdk_modality,
         "detect_modality_from_table",

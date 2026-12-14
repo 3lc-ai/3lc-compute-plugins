@@ -138,12 +138,10 @@ def _fake_tlc(monkeypatch: pytest.MonkeyPatch, *tables: _Table) -> None:
             raise FileNotFoundError(msg)
         return by_url[url]
 
-    fake = types.ModuleType("tlc")
-    fake.Table = types.SimpleNamespace(from_url=from_url)  # type: ignore[attr-defined]
-    fake.Url = _Url  # type: ignore[attr-defined]
-    exporters = types.ModuleType("tlc.export")
-    exporters.ExporterRegistry = types.SimpleNamespace(get_exporter_for_format=lambda name: _Exporter())  # type: ignore[attr-defined]
-    fake.export = exporters  # type: ignore[attr-defined]
+    exporters = types.SimpleNamespace(
+        ExporterRegistry=types.SimpleNamespace(get_exporter_for_format=lambda name: _Exporter())
+    )
+    fake = types.SimpleNamespace(Table=types.SimpleNamespace(from_url=from_url), Url=_Url, export=exporters)
     monkeypatch.setitem(sys.modules, "tlc", fake)
     monkeypatch.setitem(sys.modules, "tlc.export", exporters)
     WRITTEN.clear()
@@ -209,6 +207,7 @@ def test_the_body_a_released_page_sent_is_taken() -> None:
         "columns": ["label", "image"],
     }
     request = validate_request(ExportRequest, body)
+    assert isinstance(request, ExportRequest)
     assert (request.weight_threshold, request.separator, request.columns) == (0.5, "tab", ["label", "image"])
 
 

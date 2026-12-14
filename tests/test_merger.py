@@ -89,10 +89,10 @@ def _fake_tlc(monkeypatch: pytest.MonkeyPatch, *tables: _Table) -> dict[str, Any
         place = f"s3://b/projects/{kwargs['project_name']}/datasets/{kwargs['dataset_name']}/tables/"
         return types.SimpleNamespace(url=place + kwargs["table_name"])
 
-    fake = types.ModuleType("tlc")
-    fake.Table = types.SimpleNamespace(from_url=lambda url: by_url[str(url)], join_tables=join_tables)  # type: ignore[attr-defined]
-    helper = types.ModuleType("tlc.helpers.schema_helper")
-    helper.SchemaHelper = types.SimpleNamespace(_unify_schemas=_unify_schemas)  # type: ignore[attr-defined]
+    fake = types.SimpleNamespace(
+        Table=types.SimpleNamespace(from_url=lambda url: by_url[str(url)], join_tables=join_tables)
+    )
+    helper = types.SimpleNamespace(SchemaHelper=types.SimpleNamespace(_unify_schemas=_unify_schemas))
     monkeypatch.setitem(sys.modules, "tlc", fake)
     monkeypatch.setitem(sys.modules, "tlc.helpers", types.ModuleType("tlc.helpers"))
     monkeypatch.setitem(sys.modules, "tlc.helpers.schema_helper", helper)

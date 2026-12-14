@@ -216,7 +216,7 @@ def _classes(labels: Any) -> Any:
     """Each row's class as a number; the rows without a label are a class of their own, so every row is split."""
     import pyarrow.compute as pc
 
-    return pc.dictionary_encode(labels).indices.fill_null(-1).to_numpy(zero_copy_only=False)
+    return pc.dictionary_encode(labels).indices.fill_null(-1).to_numpy(zero_copy_only=False)  # ty: ignore[missing-attribute]
 
 
 def _stratified_order(indices: npt.NDArray[np.int64], labels: Any, rng: np.random.Generator) -> Any:

@@ -10,7 +10,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Literal
 
 from tlc_plugin_sdk import JobFailed
 from tlc_plugin_sdk.shared import url_utils as pu
@@ -23,7 +23,12 @@ SPLITS = ("train", "val", "test")
 #: How many of a YAML's class names the check reports.
 NAMED_CLASSES = 20
 #: The task tlc is asked for, by the request's task.
-TLC_TASKS = {"detection": "detect", "segmentation": "segment", "pose": "pose", "obb": "obb"}
+TLC_TASKS: dict[str, Literal["detect", "segment", "pose", "obb"]] = {
+    "detection": "detect",
+    "segmentation": "segment",
+    "pose": "pose",
+    "obb": "obb",
+}
 #: The columns a CSV of boxes needs.
 BOX_COLUMNS = ("ImageId", "class", "bbox")
 _SPLIT_SUFFIXES = ("_train", "_val", "_test", "-train", "-val", "-test")
@@ -220,7 +225,7 @@ def scan_coco(annotations: str) -> dict[str, Any]:
         })
 
     types_list = [{"type": name, "splits": type_groups[name]} for name in sorted(type_groups)]
-    default_type = "instances" if "instances" in type_groups else types_list[0]["type"]
+    default_type = "instances" if "instances" in type_groups else sorted(type_groups)[0]
     return {
         "name": _base_name(pu.name_of(parent) or pu.name_of(ann_path)),
         "root": parent,
@@ -356,10 +361,12 @@ def make_coco(target: Target, *, annotations_file: str, image_folder: str, task:
     """One COCO annotations file and its images as a table."""
     import tlc
 
+    tlc_task = TLC_TASKS[task]
+    assert tlc_task != "obb", "the request refuses a COCO import of oriented boxes"
     table = tlc.Table.from_coco(
         annotations_file=annotations_file,
         image_folder=reconcile_coco_image_folder(annotations_file, image_folder),
-        task=TLC_TASKS[task],
+        task=tlc_task,
         **target.names(),
         description=target.description or None,
     )

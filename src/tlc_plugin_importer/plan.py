@@ -220,6 +220,7 @@ def _plan_yolo(request: ImportRequest) -> Plan:
 
 
 def _plan_coco(request: ImportRequest) -> Plan:
+    scan: dict[str, Any]
     try:
         scan = formats.scan_coco(request.annotations_file)
     except Exception as error:

@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from typing import Annotated, Any, ClassVar, Literal, NamedTuple
 
 from pydantic import BaseModel, Field, field_validator
+from pydantic.json_schema import JsonDict
 from tlc_plugin_sdk.request import WHEN, Place, RunRequest
 from tlc_plugin_sdk.shared.tables import table_label
 
@@ -30,7 +31,7 @@ FORMATS: Mapping[str, ExportFormat] = {
     "xlsx": ExportFormat("Excel", ".xlsx", "export.xlsx"),
 }
 #: YOLO's fields' format.
-_YOLO_ONLY = {WHEN: {"format": ["yolo"]}}
+_YOLO_ONLY: JsonDict = {WHEN: {"format": ["yolo"]}}
 
 
 class Exported(BaseModel):

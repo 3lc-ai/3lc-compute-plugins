@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic.json_schema import JsonDict
 from tlc_plugin_sdk.request import REQUIRED_IN_MODE, WHEN, RunRequest
 from tlc_plugin_sdk.shared.tables import TableName, table_label
 
@@ -18,7 +19,7 @@ Mode = Literal["random", "stratified", "grouped", "weighted_subset", "binary_swe
 #: The modes that cut a table into parts by percentages.
 PART_MODES = ("random", "stratified", "grouped")
 #: The percentages' modes.
-_PARTS_ONLY = {WHEN: {"mode": list(PART_MODES)}}
+_PARTS_ONLY: JsonDict = {WHEN: {"mode": list(PART_MODES)}}
 #: The parts a cut makes, in order.
 PARTS = ("train", "val", "test")
 #: The most counts a sweep takes.

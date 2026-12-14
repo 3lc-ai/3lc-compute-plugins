@@ -157,24 +157,25 @@ def fake_tlc(monkeypatch: pytest.MonkeyPatch) -> FakeTlc:
         def create_empty(cls, **kwargs: Any) -> tuple[str, dict[str, Any]]:
             return (f"empty {cls.kind}", kwargs)
 
-    module = types.ModuleType("tlc")
-    module.Table = types.SimpleNamespace(  # type: ignore[attr-defined]
-        from_yolo_url=lambda images_url, **kw: fake.table("yolo", 3, {"images_url": images_url, **kw}),
-        from_coco=lambda **kw: fake.table("coco", 4, kw),
-        from_image_folder=lambda **kw: fake.table("folder", 5, kw),
-    )
-    module.TableWriter = TableWriter  # type: ignore[attr-defined]
-    module.schemas = types.SimpleNamespace(  # type: ignore[attr-defined]
-        ImageSchema=lambda **kw: ("image", kw),
-        CategoricalLabelSchema=lambda classes: ("categorical", classes),
-        SampleWeightSchema=lambda: "weight",
-        Float32Schema=lambda: "float",
-        Int32Schema=lambda: "int",
-        StringSchema=lambda: "string",
-    )
-    module.data_types = types.SimpleNamespace(  # type: ignore[attr-defined]
-        BoundingBoxes2D=type("BoundingBoxes2D", (Geometry,), {"kind": "boxes"}),
-        SegmentationPolygons=type("SegmentationPolygons", (Geometry,), {"kind": "polygons"}),
+    module = types.SimpleNamespace(
+        Table=types.SimpleNamespace(
+            from_yolo_url=lambda images_url, **kw: fake.table("yolo", 3, {"images_url": images_url, **kw}),
+            from_coco=lambda **kw: fake.table("coco", 4, kw),
+            from_image_folder=lambda **kw: fake.table("folder", 5, kw),
+        ),
+        TableWriter=TableWriter,
+        schemas=types.SimpleNamespace(
+            ImageSchema=lambda **kw: ("image", kw),
+            CategoricalLabelSchema=lambda classes: ("categorical", classes),
+            SampleWeightSchema=lambda: "weight",
+            Float32Schema=lambda: "float",
+            Int32Schema=lambda: "int",
+            StringSchema=lambda: "string",
+        ),
+        data_types=types.SimpleNamespace(
+            BoundingBoxes2D=type("BoundingBoxes2D", (Geometry,), {"kind": "boxes"}),
+            SegmentationPolygons=type("SegmentationPolygons", (Geometry,), {"kind": "polygons"}),
+        ),
     )
     monkeypatch.setitem(sys.modules, "tlc", module)
 
@@ -202,7 +203,9 @@ def run_import(body: dict[str, Any], state_dir: Path, events: list[dict[str, Any
     sink = (lambda event: None) if events is None else events.append
     ctx = JobContext("job-1", dict(body), state_dir, sink=sink, cancel_event=threading.Event())
     plugin = ImportPlugin()
-    ctx.request = validate_request(ImportRequest, body)
-    plugin.check(ctx.request)
+    request = validate_request(ImportRequest, body)
+    assert isinstance(request, ImportRequest)
+    ctx.request = request
+    plugin.check(request)
     plugin.run_job(ctx)
     return ctx

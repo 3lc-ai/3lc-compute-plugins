@@ -56,7 +56,7 @@ class ImageMetricsRequest(RunRequest):
         list(RECOMMENDED),
         description=f"The metrics to compute, by id. {_by_category()}",
         # Said in the tool's schema; refused in this model's own words (_known_metrics).
-        json_schema_extra={"minItems": 1, "items": {"type": "string", "enum": ALL_METRIC_IDS}},
+        json_schema_extra={"minItems": 1, "items": {"type": "string", "enum": list(ALL_METRIC_IDS)}},
     )
     output_name_suffix: TableName = Field(
         "metrics",

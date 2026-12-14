@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import threading
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -16,10 +17,16 @@ from tlc_plugin_sdk.request import RequestProblems, validate_request
 
 import tlc_plugin_importer as imp
 from tlc_plugin_importer.formats import machine_name
-from tlc_plugin_importer.plan import SOURCE_LABELS, plan_import
+from tlc_plugin_importer.plan import SOURCE_LABELS, Item, plan_import
 from tlc_plugin_importer.request import REQUIRED_SOURCES, ImportRequest
 
 PLUGIN_DIR = Path(imp.__file__).parent
+
+
+def _image_folder(item: Item) -> str:
+    """The images folder the plan gave the call that makes an item's table."""
+    assert isinstance(item.make, partial)
+    return item.make.keywords["image_folder"]
 
 
 def _request(**fields: Any) -> ImportRequest:
@@ -200,7 +207,7 @@ def test_a_coco_folder_makes_a_dataset_for_every_split_with_its_own_images(data:
         ("train", "pets_train", str(annotations / "instances_train2017.json")),
         ("val", "pets_val", str(annotations / "instances_val2017.json")),
     ]
-    assert [item.make.keywords["image_folder"] for item in plan.items] == [  # type: ignore[attr-defined]
+    assert [_image_folder(item) for item in plan.items] == [
         str(data / "images" / "train2017"),
         str(data / "images" / "val2017"),
     ]
@@ -223,7 +230,7 @@ def test_one_coco_file_goes_into_the_dataset_named_or_one_named_after_its_split(
     file = coco_dataset(data) / "instances_val2017.json"
     plan = plan_import(_request(format="coco", annotations_file=str(file)))
     assert [(item.split, item.dataset) for item in plan.items] == [("val", "pets_val")]
-    assert plan.items[0].make.keywords["image_folder"] == str(data / "images" / "val2017")  # type: ignore[attr-defined]
+    assert _image_folder(plan.items[0]) == str(data / "images" / "val2017")
     facts = plan.facts()
     assert (facts["alias root"], facts["images folder"]) == (str(data / "images" / "val2017"),) * 2
     # A released page's body names the dataset with its split already.
@@ -234,7 +241,7 @@ def test_one_coco_file_goes_into_the_dataset_named_or_one_named_after_its_split(
 def test_one_coco_file_reads_the_images_folder_it_is_given(data: Path) -> None:
     file = coco_dataset(data) / "instances_val2017.json"
     plan = plan_import(_request(format="coco", annotations_file=str(file), image_folder=str(data / "other")))
-    assert plan.items[0].make.keywords["image_folder"] == str(data / "other")  # type: ignore[attr-defined]
+    assert _image_folder(plan.items[0]) == str(data / "other")
     assert plan.alias_root == str(data / "other")
 
 
@@ -326,7 +333,7 @@ def test_a_coco_file_or_a_folder_whose_files_bring_no_images_takes_an_images_fol
     assert problem["message"] == "Give the folder of the images: none was found beside instances_val2017.json"
     assert refusal.facts["takes an images folder"] is True
     given = plan_import(_request(format="coco", annotations_file=str(bare), image_folder=str(data / "images")))
-    assert [item.make.keywords["image_folder"] for item in given.items] == [str(data / "images")]  # type: ignore[attr-defined]
+    assert [_image_folder(item) for item in given.items] == [str(data / "images")]
 
 
 def test_a_coco_folder_alias_covers_the_images_folder_it_is_given(data: Path) -> None:
@@ -335,7 +342,7 @@ def test_a_coco_folder_alias_covers_the_images_folder_it_is_given(data: Path) ->
     coco_file(bare / "instances_val2017.json", ["val0.jpg"])
     given = data / "mnt" / "images"
     plan = plan_import(_request(format="coco", annotations_file=str(bare), image_folder=str(given)))
-    assert [item.make.keywords["image_folder"] for item in plan.items] == [str(given)] * 2  # type: ignore[attr-defined]
+    assert [_image_folder(item) for item in plan.items] == [str(given)] * 2
     assert plan.alias_root == str(given), "the folder the images are read from, not the one above the annotations"
 
 
@@ -346,7 +353,7 @@ def test_a_coco_folder_alias_covers_both_the_images_found_and_the_folder_given(d
     coco_file(annotations / "instances_val2017.json", ["val0.jpg"])  # none found: the folder given serves it
     given = data.parent / "elsewhere"
     plan = plan_import(_request(format="coco", annotations_file=str(annotations), image_folder=str(given)))
-    assert [item.make.keywords["image_folder"] for item in plan.items] == [  # type: ignore[attr-defined]
+    assert [_image_folder(item) for item in plan.items] == [
         str(data / "train2017"),
         str(given),
     ]
@@ -358,12 +365,10 @@ def test_one_coco_file_in_a_folder_is_named_and_read_as_given(data: Path) -> Non
     plan = plan_import(
         _request(format="coco", annotations_file=str(annotations), dataset_name="pets", image_folder=str(data / "c"))
     )
-    assert [(item.dataset, item.make.keywords["image_folder"]) for item in plan.items] == [  # type: ignore[attr-defined]
-        ("pets", str(data / "c"))
-    ]
+    assert [(item.dataset, _image_folder(item)) for item in plan.items] == [("pets", str(data / "c"))]
     assert plan.alias_root == str(data / "c")
     suggested = plan_import(_request(format="coco", annotations_file=str(annotations)))
-    assert [(item.dataset, item.make.keywords["image_folder"]) for item in suggested.items] == [  # type: ignore[attr-defined]
+    assert [(item.dataset, _image_folder(item)) for item in suggested.items] == [
         ("pets_train", str(data / "images" / "train2017"))
     ]
     assert suggested.alias_root == str(data / "images" / "train2017")
