@@ -500,25 +500,25 @@ def test_tlc_writes_an_annotation_export_to_a_bucket_itself(table: _Table, forma
             {"format": "csv", "output_path": "/OUT/x.csv"},
             "/OUT/x.csv",
             {"format": "csv", "rows": 3},
-            "Exported 3 rows and 4 columns to /OUT/x.csv.",
+            "Exported 3 rows and 4 columns.",
         ),
         (
             {"format": "csv", "output_path": "s3://b/exports", "columns": ["label"]},
             "s3://b/exports/export.csv",
             {"format": "csv", "rows": 3},
-            "Exported 3 rows and 1 column to s3://b/exports/export.csv.",
+            "Exported 3 rows and 1 column.",
         ),
         (
             {"format": "coco", "output_path": "/OUT"},
             "/OUT/annotations.json",
             {"format": "coco", "rows": None},
-            "Exported the table as COCO to /OUT/annotations.json.",
+            "Exported the table as COCO.",
         ),
         (
             {"format": "yolo", "output_path": "s3://b/proj-yolo", "split": "val"},
             "s3://b/proj-yolo",
             {"format": "yolo", "rows": None},
-            "Exported the table as the YOLO val split to s3://b/proj-yolo.",
+            "Exported the table as the YOLO val split.",
         ),
     ],
 )
@@ -634,7 +634,7 @@ def test_an_export_stopped_while_it_writes_is_too_late(table: _Table, tmp_path: 
     target = str(tmp_path / "annotations.json")
     assert _summaries(events) == [
         f"The export ended before it finished: {target} may hold part of it.",
-        f"The export finished before it could be stopped. Exported the table as COCO to {target}.",
+        "The export finished before it could be stopped. Exported the table as COCO.",
     ], "a job killed while it writes says what it may have left"
     assert _outputs(events)["path"] == target
 
@@ -648,9 +648,7 @@ def test_a_csv_for_a_bucket_stopped_while_it_is_written_uploads_and_says_nothing
 def test_a_csv_for_a_bucket_stopped_while_it_is_uploaded_is_too_late(table: _Table, tmp_path: Path) -> None:
     events = _stopped(tmp_path, table, _request(format="csv", output_path="s3://b/exports/"), "uploading")
     assert list(WRITTEN) == ["s3://b/exports/export.csv"]
-    assert _summaries(events) == [
-        "The export finished before it could be stopped. Exported 3 rows and 4 columns to s3://b/exports/export.csv."
-    ]
+    assert _summaries(events) == ["The export finished before it could be stopped. Exported 3 rows and 4 columns."]
 
 
 # ── The tool and the page ────────────────────────────────────────────────────────────────────────────────

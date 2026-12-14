@@ -230,14 +230,14 @@ class Plan:
         return Exported(format=name, rows=rows)
 
     def summary(self, made: Exported, stopped: bool = False) -> dict[str, Any]:
-        """The job's summary: what was written where, and the table's rows; one stopped too late says so."""
+        """The job's summary: what was written, and the table's rows; one stopped too late says so. Where it was
+        written is the ``path`` output, which the job card shows with Copy."""
         if made.rows is not None:
-            what = f"Exported {count(made.rows, 'row')} and {count(len(self.columns), 'column')}"
+            message = f"Exported {count(made.rows, 'row')} and {count(len(self.columns), 'column')}."
         elif self.request.format == "yolo":
-            what = f"Exported the table as the YOLO {self.request.split} split"
+            message = f"Exported the table as the YOLO {self.request.split} split."
         else:
-            what = "Exported the table as COCO"
-        message = f"{what} to {self.target}."
+            message = "Exported the table as COCO."
         if stopped:
             message = f"The export finished before it could be stopped. {message}"
         return {"message": message, "details": {"table rows": len(self.table)}}

@@ -258,10 +258,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them, each with its progress, what it wrote, where (with Copy) and Stop, titled by the table and the
   format (`cats/train · CSV`). Export starts an export and is ready for the next. The result box, its
   details (the path, the rows, the columns, the split), the spinner and the status line under the button
-  are gone. The job says what it wrote in one sentence: "Exported 120 rows and 4 columns to
-  /data/export.csv." where it said "Exported 120 rows to CSV at /data/export.csv", "Exported the table as
-  the YOLO val split to …" for "Exported to YOLO format at …", "Exported the table as COCO to …" for
-  "Exported to COCO JSON at …"; Details gives the table's rows. One stopped or failed while it writes says
+  are gone. The job says what it wrote in one sentence, and where on the line under it, with Copy:
+  "Exported 120 rows and 4 columns." where it said "Exported 120 rows to CSV at /data/export.csv",
+  "Exported the table as the YOLO val split." for "Exported to YOLO format at …", "Exported the table as
+  COCO." for "Exported to COCO JSON at …"; Details gives the table's rows. One stopped or failed while it writes says
   its output may hold part of the export. A write or an upload that fails no longer shows the error's text:
   it says to try again and points to the Compute Service's log.
 - **A YOLO export replaces the split it writes.** An export of a split the folder already holds replaces it,
