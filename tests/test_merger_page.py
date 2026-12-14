@@ -50,7 +50,7 @@ CHECK = """() => {
 }"""
 GRID = "() => !!document.querySelector('#merger-check table')"
 MATCH = "() => !!document.querySelector('#merger-check .merger-compat-ok')"
-DIFFER = "✗ Columns not in every table:"
+DIFFER = "✗ 1 column not in every table:"
 # The box under the list: its height and the room it keeps (its inline min-height); and the top of the field under
 # it, which the harness, without the Hub's two columns, lays out below it as a narrow card does.
 ROOM = """() => ({

@@ -382,7 +382,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Assistant's approval card lists the rows per table); a table the list marks "Not found" isn't also marked
   "can't be opened" in its row. The box under the list says "Both tables
   have the same 2 columns" ("All 3 tables have…") where it said "Schemas match — 2 columns", heads the table
-  of differing columns "Columns not in every table", and keeps its room while the check is asked; it no
+  of differing columns with their count ("3 columns not in every table"), and keeps its room while the check is asked; it no
   longer says "Checking table compatibility…" then.
 - **Merge lists its jobs under the form.** The merges under way and the last that ended, whoever started
   them, each with its progress, what it made ("Merged 3 tables into 'a_b_c_merged': 16 rows."), Open and

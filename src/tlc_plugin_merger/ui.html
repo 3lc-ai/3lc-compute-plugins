@@ -149,7 +149,9 @@
       box('merger-compat-ok', '✓ ' + (n === 2 ? 'Both tables have' : 'All ' + n + ' tables have') + ' the same ' +
         count(facts.columns, 'column'));
     } else if (verdict && lacking && lacking.length) {
-      box('merger-compat-err', '✗ Columns not in every table:').appendChild(grid(lacking));
+      // Counted: the grid may scroll sideways, with no scrollbar shown until it is scrolled.
+      box('merger-compat-err', '✗ ' + count(lacking.length, 'column') + ' not in every table:')
+        .appendChild(grid(lacking));
     }
   }
 
