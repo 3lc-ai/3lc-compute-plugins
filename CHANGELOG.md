@@ -95,6 +95,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Opened for tables**, the page lists them, with the default settings; picking a preset then fills the
   form with the preset's, its tables included. A run from a preset the form is unchanged from records its
   last use.
+- **A preset saved by Image Metrics 0.2 leaves the listed tables as they are** when it is picked: it holds no
+  tables (`table_urls` is `null` in the preset list), and sets the metrics and the suffix only.
 - The `GET /configs/{id}` route is gone: the bar lists, saves and deletes presets, and never reads one alone.
 
 #### Data movement

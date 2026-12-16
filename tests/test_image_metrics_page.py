@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -257,6 +258,27 @@ def test_a_preset_fills_the_form_and_the_run_names_it_while_unchanged(monkeypatc
             "title": "d/scans · 2 metrics",
         }
         assert (edited["metric_ids"], edited["_config_id"]) == ("sharpness\ncontrast\nentropy", ""), "a changed form"
+        assert page.errors == []
+
+
+def test_a_preset_saved_without_tables_leaves_the_listed_tables(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tlc_plugin_image_metrics.config_store import config_store
+
+    _fake_tlc(monkeypatch, _photos())
+    # As Image Metrics 0.2 saved a preset: its metrics and suffix, no tables.
+    store = config_store().directory
+    old = {"id": "old", "name": "Sharp", "metric_ids": ["sharpness"], "output_name_suffix": "sharp", "created": ""}
+    (store / "old.json").write_text(json.dumps(old), encoding="utf-8")
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.frame.wait_for_function(PRESETS)
+        page.set("#image-metrics-tables", [PHOTOS])
+        page.frame.wait_for_function(_rows("image"))
+        page.frame.select_option("#image-metrics-presets-select", "old")
+        page.frame.wait_for_function(f"() => ({SHOWN})().count === '1'")
+        shown = page.frame.evaluate(SHOWN)
+        assert (shown["rows"], shown["metrics"]) == (["image"], ["sharpness"])
+        assert page.frame.evaluate("() => document.getElementById('image-metrics-tables').value") == [PHOTOS]
+        assert page.frame.evaluate("() => document.getElementById('image-metrics-presets-select').value") == "old"
         assert page.errors == []
 
 
