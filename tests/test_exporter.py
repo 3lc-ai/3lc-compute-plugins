@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import re
 import sys
 import threading
@@ -546,13 +547,27 @@ def test_a_request_the_check_refuses_fails_the_job_with_its_sentence(table: _Tab
     assert table.exports == []
 
 
+#: What an export whose output can't be written to, or isn't there, says after its sentence.
+REFUSED = "access was refused; choose an output the machine the export runs on may write to"
+NOT_THERE = "the output's bucket or folder isn't there; choose another output"
+
+
 @pytest.mark.parametrize(
     ("error", "message"),
     [
-        (OSError("Permission denied"), "The export could not be written to {target}: " + TRY_AGAIN),
+        (OSError("Disk quota exceeded"), "The export could not be written to {target}: " + TRY_AGAIN),
         (
-            ValueError("No categories"),
-            "The table could not be exported as COCO to {target}: see the Compute Service's log for why",
+            PermissionError("file write_binary failed: Permission denied"),
+            f"The export could not be written to {{target}}: {REFUSED}",
+        ),
+        (
+            FileNotFoundError("file write_binary failed: not found"),
+            f"The export could not be written to {{target}}: {NOT_THERE}",
+        ),
+        (
+            ValueError("Category mismatch when adding split 'val'. All splits must have the same category mapping. "),
+            "The table could not be exported as COCO to {target}: Category mismatch when adding split 'val'. All "
+            "splits must have the same category mapping.",
         ),
     ],
 )
@@ -570,6 +585,31 @@ def test_an_export_tlc_cant_write_fails_the_job_with_a_sentence(
     assert not {"path", "exported"} & set(_outputs(events)), "what may hold part of it is in the summary"
 
 
+@pytest.mark.parametrize(
+    ("strategy", "error", "why"),
+    [
+        ("ignore", PermissionError("denied"), REFUSED),
+        ("copy", PermissionError("denied"), REFUSED + ", and check that it may read the table's images"),
+        (
+            "copy",
+            FileNotFoundError("not found"),
+            "an image of the table, or the output's bucket or folder, isn't there; check the table's images, or "
+            "choose another output",
+        ),
+    ],
+)
+def test_a_yolo_export_that_copies_the_images_names_them_when_a_place_refuses_it(
+    monkeypatch: pytest.MonkeyPatch, table: _Table, tmp_path: Path, strategy: str, error: Exception, why: str
+) -> None:
+    def refuse(**kwargs: Any) -> None:
+        raise error
+
+    monkeypatch.setattr(table, "export", refuse)
+    target = str(tmp_path / "proj-yolo")
+    events = _run({"table_url": URL, "format": "yolo", "output_path": target, "image_strategy": strategy})
+    assert events[-1]["message"] == f"The export could not be written to {target}: {why}"
+
+
 def test_a_csv_that_cant_be_written_fails_the_job_with_a_sentence(table: _Table, tmp_path: Path) -> None:
     (tmp_path / "file").write_text("")
     target = str(tmp_path / "file" / "x.csv")
@@ -577,14 +617,36 @@ def test_a_csv_that_cant_be_written_fails_the_job_with_a_sentence(table: _Table,
     assert events[-1]["message"] == f"The export could not be written to {target}: {TRY_AGAIN}"
 
 
-def test_an_upload_that_fails_fails_the_job_with_a_sentence(monkeypatch: pytest.MonkeyPatch, table: _Table) -> None:
+def test_a_csv_for_a_folder_that_cant_be_written_to_says_so(table: _Table, tmp_path: Path) -> None:
+    folder = tmp_path / "read-only"
+    folder.mkdir()
+    folder.chmod(0o555)
+    try:
+        if os.access(folder, os.W_OK):
+            pytest.skip("this user writes to read-only folders")
+        events = _run({"table_url": URL, "format": "csv", "output_path": str(folder)})
+    finally:
+        folder.chmod(0o755)
+    assert events[-1]["message"] == f"The export could not be written to {folder / 'export.csv'}: {REFUSED}"
+
+
+@pytest.mark.parametrize(
+    ("error", "why"),
+    [
+        (OSError("Connection reset"), TRY_AGAIN),
+        (PermissionError("AccessDenied"), REFUSED),
+        (FileNotFoundError("NoSuchBucket"), NOT_THERE),
+    ],
+)
+def test_an_upload_that_fails_fails_the_job_with_a_sentence(
+    monkeypatch: pytest.MonkeyPatch, table: _Table, error: Exception, why: str
+) -> None:
     def refuse(self: _Url, data: bytes) -> None:
-        msg = "Access denied"
-        raise OSError(msg)
+        raise error
 
     monkeypatch.setattr(_Url, "write_bytes", refuse)
     events = _run({"table_url": URL, "format": "csv", "output_path": "s3://b/exports/"})
-    assert events[-1]["message"] == f"The export could not be uploaded to s3://b/exports/export.csv: {TRY_AGAIN}"
+    assert events[-1]["message"] == f"The export could not be uploaded to s3://b/exports/export.csv: {why}"
     assert _summaries(events) == [], "the bucket holds nothing of it"
 
 

@@ -259,24 +259,41 @@ class Plan:
             self.table.export(
                 output_url=self.target, format=request.format, weight_threshold=request.weight_threshold, **options
             )
-        except ValueError:
+        except ValueError as error:
+            # tlc refuses an export it can't make with the reason (a YOLO split whose classes differ from the
+            # folder's names them), which the person can act on.
             logger.exception("Exporting %s to %s failed", request.table_url, self.target)
             label = FORMATS[request.format].label
-            ctx.fail(
-                f"The table could not be exported as {label} to {self.target}: see the Compute Service's log for why"
-            )
-        except Exception:
+            ctx.fail(f"The table could not be exported as {label} to {self.target}: {str(error).strip() or TRY_AGAIN}")
+        except Exception as error:
             logger.exception("Exporting %s to %s failed", request.table_url, self.target)
-            ctx.fail(f"The export could not be written to {self.target}: {TRY_AGAIN}")
+            ctx.fail(f"The export could not be written to {self.target}: {self._why(error)}")
+
+    def _why(self, error: Exception) -> str:
+        """What a failed write says after its sentence: what to change when a place it writes refuses it or isn't
+        there, which fails the same way each time; for any other error, to try again. A YOLO export that copies the
+        images reads them too, so its sentence names them beside the output."""
+        images = self.request.format == "yolo" and self.request.image_strategy == "copy"
+        if isinstance(error, PermissionError):
+            also = ", and check that it may read the table's images" if images else ""
+            return f"access was refused; choose an output the machine the export runs on may write to{also}"
+        if isinstance(error, FileNotFoundError):
+            if images:
+                return (
+                    "an image of the table, or the output's bucket or folder, isn't there; check the table's images, "
+                    "or choose another output"
+                )
+            return "the output's bucket or folder isn't there; choose another output"
+        return TRY_AGAIN
 
     def _write_rows(self, ctx: JobContext, path: Path) -> int:
         """Write the CSV or Excel file at ``path``, on this machine; the rows written. A failure ends the job."""
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             return self._write_csv(path) if self.request.format == "csv" else self._write_xlsx(path)
-        except Exception:
+        except Exception as error:
             logger.exception("Exporting %s to %s failed", self.request.table_url, path)
-            ctx.fail(f"The export could not be written to {self.target}: {TRY_AGAIN}")
+            ctx.fail(f"The export could not be written to {self.target}: {self._why(error)}")
 
     def _rows(self) -> Iterator[list[Any]]:
         """The rows a CSV or Excel export writes: each weighted at the threshold or above, its chosen columns."""
@@ -324,9 +341,9 @@ class Plan:
         ctx.progress(percent=-1, label="Uploading the export…")
         try:
             tlc.Url(self.target).write_bytes(local.read_bytes())
-        except Exception:
+        except Exception as error:
             logger.exception("Uploading %s to %s failed", local, self.target)
-            ctx.fail(f"The export could not be uploaded to {self.target}: {TRY_AGAIN}")
+            ctx.fail(f"The export could not be uploaded to {self.target}: {self._why(error)}")
 
 
 def plan_export(request: ExportRequest) -> Plan:

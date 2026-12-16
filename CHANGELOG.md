@@ -167,8 +167,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Exported 120 rows and 4 columns." where it said "Exported 120 rows to CSV at /data/export.csv",
   "Exported the table as the YOLO val split." for "Exported to YOLO format at …", "Exported the table as
   COCO." for "Exported to COCO JSON at …"; Details gives the table's rows. One stopped or failed while it writes says
-  its output may hold part of the export. A write or an upload that fails no longer shows the error's text:
-  it says to try again and points to the Compute Service's log.
+  its output may hold part of the export. A write or an upload that fails says why where something can be done
+  about it, where it showed the error's text ("Export failed: …"): an export tlc refuses gives tlc's reason (a
+  YOLO split whose classes differ from those of the folder's other splits names both), and an output that refuses
+  access or isn't there says to choose another (a YOLO export that copies the images says to check them too).
+  Any other failure says to try again and points to the Compute Service's log.
 - **A YOLO export replaces the split it writes.** An export of a split the folder already holds replaces it,
   where it failed; the other splits in the folder stay.
 - **Export stays as it was while you are elsewhere in the Hub.** Export asks to be kept (`[ui] capabilities
