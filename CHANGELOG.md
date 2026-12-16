@@ -114,6 +114,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `description` and the alias (`alias_token`, `alias_folder`, `alias_source_folder`). A key the request
   doesn't have is refused; a released page's `split` and `alias_enabled` are still taken. The
   `import_dataset` MCP tool (`mcp-tools.json`, written from the model) takes the same arguments.
+- **An import names its project.** The tool lists `project` as required, and the check refuses an import
+  without one ("project: Give the project to import into"), so none is approved that can't start. The
+  CSV / Excel wizard and a released page's body name the project they were opened in (`project_name`).
 - **An import of several splits is one job.** It makes a table per split (`splits`; empty is every split
   found), in the datasets `<dataset_name>_<split>`, and reports them as its `tables` output (split, dataset,
   name, URL, rows) as they are made. A split that fails ends the import: the tables made before it stay,

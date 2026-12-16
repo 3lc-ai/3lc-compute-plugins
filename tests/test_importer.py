@@ -426,13 +426,34 @@ def test_an_import_of_one_table_says_what_its_format_found(fake_tlc: FakeTlc, da
     }
 
 
-def test_the_project_is_the_requests_or_the_one_the_page_was_opened_for(fake_tlc: FakeTlc, data: Path) -> None:
+def test_the_project_is_the_requests_or_the_one_a_released_page_was_opened_for(fake_tlc: FakeTlc, data: Path) -> None:
     folder = class_folders(data)
     _run({"format": "folder", "folder_path": str(folder), "project": "Mine", "project_name": "Launched"})
-    _run({"format": "folder", "folder_path": str(folder), "project_name": "Launched"})
+    released = {"format": "folder", "folder_path": str(folder), "alias_enabled": "false"}
+    _run({**released, "project_name": "Launched"})
     assert [kwargs["project_name"] for _, kwargs in fake_tlc.made] == ["Mine", "Launched"]
-    terminal = _run({"format": "folder", "folder_path": str(folder)})[-1]
+    terminal = _run({"format": "folder", "folder_path": str(folder), "project_name": "Launched"})[-1]
+    assert (terminal["event"], terminal["message"]) == ("error", "project: Give the project to import into")
+    terminal = _run(released)[-1]
     assert (terminal["event"], terminal["message"]) == ("error", "Give the project to import into (project)")
+    assert len(fake_tlc.made) == 2
+
+
+def test_an_import_without_a_project_is_refused_by_the_check_the_tool_states_it(data: Path) -> None:
+    """An import needs its project, so the check refuses one without it and the tool lists it as required."""
+    folder = class_folders(data)
+    body = {"format": "folder", "folder_path": str(folder)}
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness:
+        refused = harness.post("/check", json_body=body).json()
+        taken = harness.post("/check", json_body={**body, "project": "Pets"}).json()
+        # The CSV / Excel wizard sends its project as the host's project_name.
+        wizard = harness.post("/check", json_body={"format": "csv", "session_id": "abc"}).json()
+    assert (refused["ok"], refused["problems"]) == (
+        False,
+        [{"field": "project", "message": "Give the project to import into"}],
+    )
+    assert taken["ok"] and wizard["ok"]
+    assert "project" in ImportRequest.model_json_schema()["required"]
 
 
 def test_a_split_that_fails_ends_the_import_and_keeps_the_tables_made(

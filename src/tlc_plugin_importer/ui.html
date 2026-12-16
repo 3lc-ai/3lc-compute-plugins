@@ -413,7 +413,6 @@
   // What the check last found (its facts), as drawn; and the source it was drawn for.
   var found = {};
   var drawn = null;
-  var refused = false;
 
   // ── What the form was filled in for ────────────────────
   function listedPath() {
@@ -541,8 +540,6 @@
       listed.field.setCustomValidity(listed.label + ' was not found on ' + found['not found on']
         + ': choose a path that exists there, or set Run on to the node that holds it, to enable Import.');
     }
-    // What the check refuses is said before the project is asked for.
-    projectField.setCustomValidity(projectField.value.trim() || refused ? '' : 'Fill in Project Name to enable Import.');
     var none = splitBoxes.children.length > 0 && splitsFor.value === splitsKey() && !splitsField.value.trim();
     splitsField.setCustomValidity(none ? 'Tick at least one split to enable Import.' : '');
     // A cloud project whose alias would point at a local disk (the alias card says more).
@@ -671,11 +668,9 @@
   // The check's verdict: null while it is asked, or can't be. What was found stays drawn through an edit
   // that leaves the sources alone; a refusal draws the facts it carries.
   function draw(verdict) {
-    if (!verdict) refused = false;
     if (!verdict && drawn === drawnKey()) { gate(); return; }
     var facts = verdict ? (verdict.facts || {}) : null;
     drawn = verdict ? drawnKey() : null;
-    refused = !!verdict && verdict.ok === false;
     if (facts) applyFound(facts);
     drawFound(facts);
     gate();

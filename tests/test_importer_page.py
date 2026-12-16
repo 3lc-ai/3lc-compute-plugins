@@ -280,12 +280,12 @@ def test_coco_asks_for_the_images_folder_of_files_that_bring_none(page: PluginPa
     coco_file(data / "bare" / "instances_val2017.json", ["val0.jpg"])
     _choose(page, "coco")
     page.set("#importer-annotations-file", str(data / "bare"))
-    # What the check refuses is said before the project is asked for.
+    # The project is asked for before what the check refuses is said.
+    _why(page, "Fill in Project Name to enable Import.")
+    page.set("#importer-project", "Pets")
     _why(page, "Images Folder: Give the folder of the images: none was found beside instances_val2017.json")
     assert page.frame.is_visible("#importer-image-folder")
     page.set("#importer-image-folder", str(data / "images"))
-    _why(page, "Fill in Project Name to enable Import.")
-    page.set("#importer-project", "Pets")
     body = _import(page)
     assert (body["annotations_file"], body["image_folder"]) == (str(data / "bare"), str(data / "images"))
 

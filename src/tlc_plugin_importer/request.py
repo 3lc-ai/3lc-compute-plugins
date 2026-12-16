@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field, PrivateAttr, field_validator, model_validator
-from tlc_plugin_sdk.request import RunRequest
+from tlc_plugin_sdk.request import START_ONLY, RunRequest
 from tlc_plugin_sdk.shared import url_utils as pu
 from tlc_plugin_sdk.shared.tables import TableName
 
@@ -97,7 +97,11 @@ class ImportRequest(RunRequest):
     )
     task: Task = Field("detection", description="yolo: the kind of labels; coco: detection or segmentation")
     modality: Modality = Field("classification", description="unlabeled: the empty annotations each image gets")
-    project: str = Field("", description="The project to import into; it is made when it does not exist")
+    project: str = Field(
+        "",
+        json_schema_extra={START_ONLY: "Give the project to import into"},
+        description="The project to import into; it is made when it does not exist",
+    )
     dataset_name: TableName = Field(
         "",
         description="The dataset to make; with several splits, the start of each dataset's name. Empty: the "
@@ -125,6 +129,7 @@ class ImportRequest(RunRequest):
 
     _names_as_given: bool = PrivateAttr(default=False)
     _alias_off: bool = PrivateAttr(default=False)
+    _released: bool = PrivateAttr(default=False)
 
     @model_validator(mode="wrap")
     @classmethod
@@ -138,6 +143,7 @@ class ImportRequest(RunRequest):
         request: ImportRequest = handler(data)
         request._names_as_given = bool(str(older.get("split") or "").strip())
         request._alias_off = older.get("alias_enabled", True) not in _ON
+        request._released = bool(older)
         return request
 
     @field_validator("splits", mode="before")
@@ -184,6 +190,14 @@ class ImportRequest(RunRequest):
     def alias_off(self) -> bool:
         """Whether the body asked for no alias (a released page's ``alias_enabled``)."""
         return self._alias_off
+
+    def start_problems(self) -> list[dict[str, str]]:
+        """The start-only fields that are empty. A released page's body and the CSV / Excel wizard's name the project
+        as the host's ``project_name``, which the job takes, so they start without ``project``."""
+        problems = super().start_problems()
+        if self._released or self.format == "csv":
+            return [problem for problem in problems if problem["field"] != "project"]
+        return problems
 
     def source(self) -> str:
         """The place the import reads: the first source its format needs."""

@@ -80,6 +80,7 @@
           "project": {
             "default": "",
             "description": "The project to import into; it is made when it does not exist",
+            "start_only": "Give the project to import into",
             "type": "string"
           },
           "dataset_name": {
@@ -149,7 +150,8 @@
           }
         },
         "required": [
-          "format"
+          "format",
+          "project"
         ],
         "type": "object"
       },

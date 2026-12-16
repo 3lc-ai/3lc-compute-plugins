@@ -38,7 +38,7 @@ def data(tmp_path: Path) -> Path:
 def body(tmp_path: Path) -> dict[str, Any]:
     """What every import here shares: a project in a temporary root, and an alias of this test's own."""
     return {
-        "project_name": "Pets",
+        "project": "Pets",
         "dataset_name": "pets",
         "project_root_url": str(tmp_path.resolve() / "projects"),
         "alias_token": "IMPORT_TEST_" + uuid4().hex.upper(),
