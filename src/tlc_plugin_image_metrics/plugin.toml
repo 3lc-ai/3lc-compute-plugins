@@ -2,11 +2,12 @@
 id = "image-metrics"
 name = "Image Metrics"
 description = "Analyze image quality (brightness, sharpness, noise, contrast, and more) and add metric columns to your table."
-version = "0.2.5"
+version = "0.3.0"
 # The page's check (`PLUGIN_API.state.check`), its start button (`data-start`), its table list with the launched
 # tables in it and its job list's following of the plugin's jobs (`PluginJobs.watch`) are the runtime's, all from the
-# runtime Compute 1.3 serves; Compute 1.3 keeps the summary a job reports.
-min_service_version = "1.3.0"
+# runtime Compute 1.4 serves; Compute 1.4 keeps the summary a job reports and implements plugin SDK 0.9, the line
+# the worker runs.
+min_service_version = "1.4.0"
 # <tlc-table-list> (the page's tables) and <tlc-job-list> (its jobs) are defined by the Hub from 1.3.0 on.
 min_frontend_version = "1.3.0"
 icon = "▦"

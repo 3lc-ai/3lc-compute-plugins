@@ -6,7 +6,7 @@ plugins for the 3LC compute service) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - Unreleased
 
 ### Fixed
 
@@ -54,153 +54,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An Excel export of a text with a control character (a bell, an escape) leaves the character out. The export
   failed on it, the same way every time.
 
-- Merge and Export no longer report a stopped job as finished. A merge or export stopped before it ran says it
-  was cancelled (an export killed partway says its output may hold part of the export), and one stopped too
-  late to prevent its output says it finished before it could be stopped. A merge stopped while its tables load
-  now writes nothing. Before, Merge said "Merge complete." and Export "Export completed." for every stop.
-
-- CSV/Excel Import hands uploaded bytes directly to isolated job processes on the same machine,
-  so concurrent imports keep working without routing file contents through another node.
-
-- Import stops before creating a table when its requested project URL alias cannot be registered.
-  Unlabeled Images and the other import formats no longer silently report success with full source
-  paths after an alias conflict or configuration-write failure. URL encoding remains handled by 3LC.
-- A YOLO import can be read where its data lives. tlc refuses a YOLO table whose source is remote
-  unless the table allows fetching it, and checks this whenever the table is loaded. A local import
-  whose URL alias points at a bucket was written, then refused by every reader ("malformed data" in
-  the Dashboard), and an import straight from a bucket failed. The importer now allows it.
-
 ### Changed
 
+- The plugins need a Compute Service 1.4 or later and plugin SDK 0.9 (`3lc-compute-plugin-sdk>=0.9.0,<0.10.0`):
+  every plugin's `min_service_version` is 1.4.0, Table Statistics' included.
 - Image Metrics measures Sharpness and Noise Estimate together faster: the edge filter both read is computed
   once per image.
-- Requires plugin SDK 0.7 (`3lc-compute-plugin-sdk>=0.7.0,<0.8.0`), so the plugins' workers get its
-  worker (a job's outcome survives a controller that disconnects or restarts mid-run) and its Browse
-  panel (`mode: "any"` picks a file or a folder). Every plugin's `min_service_version` is 1.2.0: a 1.1
-  Compute Service implements an older SDK line and would refuse these workers, so it keeps offering the
-  plugins' earlier catalog versions instead. The pages need no change: they use the flat `PLUGIN_API`
-  members, `PluginJobs` and `TlcData`, which SDK 0.7's frame runtime keeps.
-- Requires Python 3.11 or newer, as the SDK always has (3.10 could never resolve it). The lock takes the
-  staged SDK 0.7.0 and the staged 3lc core it needs.
-#### Browse panel
-
-- **The Browse panel under a path field is the SDK's file chooser.** A Location line names the place being
-  browsed (the machine's folder, a bucket); a path bar follows the browsing; a click opens a folder or
-  picks a file; the arrow keys, Enter, Backspace and Escape work; the Importer's folder fields dim files
-  and pick with "Select this folder"; and a double-click in the empty field opens it, as it does in the
-  table fields.
-- **Export's Output Path is a Save dialog that knows the table and the format.** For CSV, Excel and COCO
-  the chooser's name box starts with a name made from the table (`TestCoco-train.csv`: project, dataset
-  and table joined with `-`, repeats and `initial` dropped; Export's check sends it as `suggested name`), Save
-  picks `<folder>/<name>`, a typed name without the extension gets it, and a click on an existing file
-  names it ("Replaces …"). For YOLO, which writes a folder, the box names a new folder, `<project>-yolo`,
-  one per project so train and val export into the same dataset. A line under the field says what the
-  export writes, as the export reads the value; a value named for the format before follows a switch to
-  another file format (`x.csv` → `x.xlsx`); a YOLO value with an extension disables Export with "Output
-  Path: A YOLO export writes a folder: choose a folder, not a file"; and the help text says what each format
-  needs.
 
 #### Actions that cannot run yet
 
-- **Export waits for what an export needs, and says so.** It stays disabled until there is a table, a
-  format, an output path and, for CSV and Excel, a ticked column, and while Export refuses the form; the
-  line under it and its tooltip name the first thing missing ("Choose an export format to enable Export.",
-  "Fill in Output Path to enable Export.", "Tick at least one column to enable Export."), and say to wait
-  while the table's columns are listed. A click no longer reports a missing
-  field afterwards.
-- **Export's Select all and Deselect all** are disabled until the table's columns are listed, and
-  while they would change nothing ("Nothing to deselect: no column is ticked."), saying so in their
-  tooltips.
-- **Merge Tables says what it waits for.** It is disabled until two or more tables are listed whose
-  columns match, and the line under it and its tooltip say what is missing ("Add two or more tables to
-  enable Merge Tables.", "Tables: Choose tables with the same columns. These are not in every table: …").
-- **Split Table is disabled until a table is chosen, and while Split refuses the form**, saying why on the
-  line under it and in its tooltip ("Choose a table to enable Split Table.", "Fill in Rows to Keep to
-  enable Split Table."), instead of answering a click with "Select a table to split."
-- **Compute Metrics says what it waits for.** It stays disabled until a table is added and a metric is
-  selected, and while a listed table can't be measured; the line under it and its tooltip name the first
-  ("Add a table to enable Compute Metrics.", "Metrics: Select at least one metric"), also after a preset
-  fills the form. The alerts a click raised are gone.
-- **Image Metrics' Select All, Clear and Recommended** are disabled while they would change nothing
-  ("Nothing to clear: no metric is selected."), saying so in their tooltips.
-- **Import says what it waits for.** Import names the first source its format needs that is empty ("Fill in
-  Dataset YAML to enable Import."), a missing project name, listed splits all unticked, a cloud project
-  whose alias would point at a local disk, and what Import's check refuses about the source ("Annotations
-  Path: No COCO annotations were found here on …"), on the line under it and in its tooltip.
-- **The CSV / Excel wizard's Next and Import say what they wait for.** Next (step 2) is disabled until a
-  column is ticked, instead of answering with a toast. Import (step 3) waits for a project and a dataset
-  name, or the table to extend, and is disabled while "Run on" is a GPU node ("Set Run on to this
-  computer to enable Import: …"), from the moment Run on changes rather than after a click. Select All
-  and Deselect All are disabled while they would change nothing.
+- **Export also waits for a format, and while Export refuses the form**, saying so on the line under it and in its
+  tooltip ("Choose an export format to enable Export.").
+- **Merge Tables says what is missing in the check's words** ("Add two or more tables to enable Merge Tables.",
+  "Tables: Choose tables with the same columns. These are not in every table: …").
+- **Split Table is also disabled while Split refuses the form**, saying why on the line under it and in its tooltip
+  ("Fill in Rows to Keep to enable Split Table.").
+- **Compute Metrics is also disabled while a listed table can't be measured**, and the line under it and its
+  tooltip name what is missing in the check's words ("Add a table to enable Compute Metrics.", "Metrics: Select at
+  least one metric").
+- **Import says what it waits for in the check's words**: the first source its format needs that is empty ("Fill
+  in Dataset YAML to enable Import.") and what Import's check refuses about the source ("Annotations Path: No COCO
+  annotations were found here on …").
 
 #### Image Metrics: presets
 
-- **The Config bar is the SDK's preset bar.** One line at the top of the page: a select with Default
-  settings (the recommended metrics) and the saved presets (metric count and age in the label), Save
-  as… that opens a prefilled name field in the bar, and a trash icon that asks in the bar. The entry
-  the form came from gains "· modified" once the form differs; picking it again reverts. A preset is
-  a template of the whole form, **tables included**: picking one fills the form, only Save writes one.
-  The "Config Name" field and "+ New", "Save New" and "Delete" are gone with the bar. Saved configs
-  appear as presets as they are (with no tables), and the page opens as it was last left in this browser.
+- **The config the old Config bar remembered no longer opens once more**: the page opens as it was last left in
+  this browser.
 - **Opened for tables**, the page lists them, with the default settings; picking a preset then fills the
   form with the preset's, its tables included. A run from a preset the form is unchanged from records its
   last use.
-- A saved config now holds `table_urls`. Requires SDK 0.5.5.
 - The `GET /configs/{id}` route is gone: the bar lists, saves and deletes presets, and never reads one alone.
 
 #### Data movement
 
-- **Importer: aliases follow the SDK's one rule for picked folders (`register_source_alias`).** The
-  behaviour for a source root above the picked folder is unchanged; an alias folder that is not
-  above the picked folder (a durable copy elsewhere) now folds the rows from the folder read and
-  saves the alias on the copy, like every other plugin using the alias card. Requires an SDK with
-  `register_source_alias`.
-
-- **Importer references existing data without relocating it.** Regular and CSV imports no longer offer or perform permanent copies. Put data where the project can read it first (Storage copies between buckets; a local folder is uploaded with a tool such as `aws s3 sync`), then import from that source.
-- **Exporter: a bucket URL from its own picker is a valid destination.** The output picker offered
-  buckets, but the export refused any URL ("Path must be absolute"). An export to a bucket now goes
-  there: tlc writes a COCO file or a YOLO dataset in the bucket as it does on disk, and a CSV or Excel
-  file is written to a local scratch folder and uploaded under the URL — a file URL (`…/export.csv`)
-  names the file, anything else is the prefix — replacing an object of that name. The never-sent `alias_overrides` body key is no longer read; the
-  SDK worker applies the host's `_alias_overrides` around the job.
-- **Importer: a CSV import aimed at a GPU node says why it cannot run there.** The uploaded file is
-  held by the importer's worker on the computer it was uploaded to, so a node run failed with "File
-  session expired". The fragment now refuses up front when "Run on" is a node, and the job's
-  message explains where the upload lives and what to do.
-- **Importer: the alias stays on the folder you picked when a run reads a copy.** When the Hub points
-  an import at a copy of its data on a GPU node, or at a path named there, the persisted alias keeps
-  pointing at the picked folder and only the run's session alias follows the copy, so the table's
-  paths resolve to the source everywhere. The page sends the picked folder beside its
-  fields (`alias_source_folder`) so the import can tell. An alias set above the source folder (a dataset
-  root) moves by the same subfolders; when the copy does not keep that layout, the import refuses
-  rather than writing paths that resolve to the wrong place.
-- **Importer: a missing source fails the import before anything acts on it.** Required fields and
-  every data-source path are checked on the machine the import runs on before the alias is
-  registered in the project, so a mistyped path, or one that exists
-  only on another machine, no longer leaves a persisted alias behind. The
-  message names the field, the path and the machine.
-- **The manifests declare the data each run reads and writes.** `[runtime] data_inputs` /
-  `data_outputs` name the run-body keys that hold data: the importer's source fields
-  (`dataset_yaml`, `annotations_file`, `image_folder`, `folder_path`, `csv_path`, and `table_url`
-  for a CSV extend), the exporter's `table_url` and `output_path`, the merger's and Image Metrics'
-  `table_urls`, and the splitter's `table_url`. A Hub that plans data movement asks where that
-  data is for the chosen machine before the run starts; older hosts ignore the keys. Table
-  Statistics has no run body and declares none.
+- **Export writes a COCO file or a YOLO dataset to a bucket directly**, as tlc does on disk; a CSV or Excel file is
+  still written to a local scratch folder and uploaded under the URL.
+- **Importer: the page sends the picked folder as `alias_source_folder`**, where it echoed its source fields as
+  `submitted_sources`, so the import can tell when a run reads a copy.
+- **Image Metrics' manifest declares `table_urls`** (`[runtime] data_inputs`), the tables one job measures, where it
+  declared `table_url`.
 
 #### Merge: two or more tables
 
-- **Merge takes two or more tables, as a list.** The Table A and Table B fields are now the Hub's table
-  list, as in Image Metrics: a row per table with its name, URL and row count, or that the table can't be
-  opened; ↑ and ↓ change the order the rows are stacked in, × removes it, and the table field under the rows
-  adds one. Browse Tables marks the listed tables "Added", and a table already listed is not added again.
-  When the columns differ, a small table under the list shows the columns that are not in every table,
-  and which tables have each of them. The
-  output's project comes from the first table, and so does its dataset unless Output Dataset names another.
-  The automatic name joins the names of up to
-  three tables (`a_b_c_merged`), else is the first's name and how many more (`a_and_4_more_merged`), and
-  the empty name field shows it as it will be once the tables can be merged.
-  The Actions menu offers Merge for 2 to 10 selected tables, which it opens with, and its description
-  says it stacks rows (it said it combined columns).
+- **Merge's list is the Hub's table list** (`<tlc-table-list>`): a row says when its table can't be opened, and the
+  empty name field shows the automatic name once the tables can be merged.
 
 #### Import: one request, one job
 
@@ -234,7 +131,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after a reload; Reset in its heading starts it over. The CSV / Excel wizard starts over each time: its
   uploaded file is held by the worker, and after an import it asks for the file again. A CSV / Excel
   import (`format: "csv"`) runs only from the wizard, whose upload it needs: the tool refuses it.
-- **Import needs Compute Service 1.3 and Hub 1.3** (`min_service_version`, `min_frontend_version`), which
+- **Import needs Compute Service 1.4 and Hub 1.3** (`min_service_version`, `min_frontend_version`), which
   serve the check, the start button and the job list.
 
 #### Export: one request, one job
@@ -277,18 +174,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Export stays as it was while you are elsewhere in the Hub.** Export asks to be kept (`[ui] capabilities
   = ["keep"]`): the table, the format, the output, the ticked columns and the options are there when you
   come back, also after a reload; Reset in its heading starts it over.
-- **Export needs Compute Service 1.3.0 and Hub 1.3.0** (`min_service_version`, `min_frontend_version`),
-  which serve the check, the start button and the job list, and plugin SDK 0.8 in its environment
+- **Export needs Compute Service 1.4.0 and Hub 1.3.0** (`min_service_version`, `min_frontend_version`),
+  which serve the check, the start button and the job list, and plugin SDK 0.9 in its environment
   (`RunRequest`, `ctx.request` and `ctx.output`, the `exporter` extra).
 
 #### Other changes
 
-- **Split stays as it was while you are elsewhere in the Hub.** Split asks to be kept (`[ui] capabilities
-  = ["keep"]`): a Hub that keeps pages hides it instead of closing it, and going back shows the chosen
-  table, the ratios and a running split's progress as they were. When the page loads again all the same
-  (a reload, or the Hub ending it while it was hidden), its form comes back as you left it, unless it
-  opens for another table; Reset in its heading starts it over. With a Hub or Compute Service that
-  doesn't keep pages, Split opens fresh as before.
 - **Split's page, its job and its MCP tool take one request.** The fields are those of `SplitRequest`
   (`table_url`, `mode`, `train_pct`, `val_pct`, `test_pct`, `seed`, `group_column`, `keep_count`, `counts`,
   `table_name`), and each field's name on the page is the parameter it sets; Split Table starts the job with
@@ -302,7 +193,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   about ("Counts: Give different numbers, each 1 or more"). A value left in a field the chosen mode doesn't
   use is neither sent nor waited for, stays in its field for when the mode comes back, and is ignored by the
   tool. An empty seed is 42.
-  Split now needs Compute Service 1.3.0 (`min_service_version`).
+  Split now needs Compute Service 1.4.0 (`min_service_version`).
 - **Split has five modes in one field.** `random` shuffles the rows and cuts them by the percentages;
   `stratified` keeps each class's share in every part (the table needs a categorical label column; rows
   without a label are a class of their own);
@@ -315,22 +206,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   while the other two give way within their ranges, so the three always add up to 100. An empty Table Name
   shows the name a weight mode gives (`weighted_subset_40`, or the start of a sweep's names,
   `binary_selection`).
-- **Split lists its jobs under the form.** As the Queue does: the splits under way, then the last five that
-  ended, each with its progress (the table being made), what it made, Open (the project's tables) and Stop. Details on a
-  split's card shows the request it runs with, and once it has ended what it made and found: the source
-  rows, and the label or group column it used. The list includes splits started
-  elsewhere (another tab, someone else on the same Compute Service) and stays current, so a
-  split that ended while the page was closed is there when it opens. Split Table starts a split and is ready
-  for the next one; each is named after its table and what it makes (`cats/initial · 70/20/10`,
-  `cats/initial · keep 500`). A split stopped or failed between two tables keeps those it made, has Open,
-  and says which ("Made 1 of 3 tables: train (74 rows). The split was stopped."); a table that can't be
-  written fails the split with "val could not be written: try again, …". The result box and the progress bar
-  under the button are gone. Split now needs
-  Hub 1.3.0 (`min_frontend_version`), and plugin SDK 0.8 in its environment (`RunRequest`, `ctx.request` and
-  `ctx.output`, the `splitter` extra).
-- **Split Table waits while the chosen table no longer exists.** A table deleted while Split was hidden, or
-  before its form came back, is named gone under the field, and Split Table says to choose a table that
-  exists.
+- **Split's job cards say what each split makes.** A card's progress names the table being made; Details shows the
+  request it runs with and, once it has ended, what it made and found: the source rows, and the label or group
+  column it used. A weight split is named after what it makes (`cats/initial · keep 500`). A split stopped or
+  failed between two tables keeps those it made, has Open, and says which ("Made 1 of 3 tables: train (74 rows).
+  The split was stopped."); a table that can't be written fails the split with "val could not be written: try
+  again, …". Split needs plugin SDK 0.9 in its environment (`RunRequest`, `ctx.request` and `ctx.output`, the
+  `splitter` extra).
 - **Image Metrics stays as it was while you are elsewhere in the Hub.** Image Metrics asks to be kept
   (`[ui] capabilities = ["keep"]`): the listed tables, the chosen metrics and the suffix are there when you
   come back, also after a reload, and also when the page was opened for tables; Reset in its heading starts it
@@ -367,7 +249,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not found, access refused, not an image), as in `3: file not found: rows 1, 4; not an image: row 7`. A failure
   of the service's own no longer shows the error's text; it says to try again and points to the Compute
   Service's log, and an image column none of whose images can be read fails the job, saying to check the
-  table's aliases and the storage's credentials. Image Metrics needs plugin SDK 0.8 in its environment
+  table's aliases and the storage's credentials. Image Metrics needs plugin SDK 0.9 in its environment
   (`RunRequest`, `ctx.request` and `ctx.output`, the `image_metrics` extra).
 - **Image Metrics says what its measurements are for under How to use the measurements**, at the page's
   foot, where its banner used to: cross-plot them in the Dashboard to find dark, blurry or noisy images, and
@@ -400,20 +282,209 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   merge and is ready for the next. The result box, its View in Project link, the spinner and the elapsed
   time under the button are gone. A merge that fails for a reason of the service's no longer shows the
   error's text; it says to try again and points to the Compute Service's log. Merge now needs Compute
-  Service 1.3.0 and Hub 1.3.0 (`min_service_version`, `min_frontend_version`), and plugin SDK 0.8 in its
+  Service 1.4.0 and Hub 1.3.0 (`min_service_version`, `min_frontend_version`), and plugin SDK 0.9 in its
   environment.
+- **Image Metrics' list is the Hub's table list** (`<tlc-table-list>`): each row shows the table's name, URL, row
+  count and image columns (or that it can't be opened), and × removes it; a table already listed is not added
+  again. A table without image columns stays in the list, saying so in its row, and Compute Metrics names it until
+  it is removed; before, it vanished from the list with a message that went after five seconds. Image Metrics now
+  needs Hub 1.3.0 and Compute Service 1.4.0.
+
+## [Unreleased]
+
+### Fixed
+
+- Import says why the splits of a multi-split import (YOLO train, val and test) failed. The result used to
+  read only "Failed: train, val, test"; it now gives the reason once when every split failed alike, or one
+  line per split otherwise. A stopped split is listed as cancelled, not failed, and a split that landed keeps
+  its Open links when another split failed.
+
+- Merge and Export no longer report a stopped job as finished. A merge or export stopped before it ran says it
+  was cancelled (an export killed partway says its output may hold part of the export), and one stopped too
+  late to prevent its output says it finished before it could be stopped. A merge stopped while its tables load
+  now writes nothing. Before, Merge said "Merge complete." and Export "Export completed." for every stop.
+
+- Export says "Exporting…" again for every export after the first, until the export's first progress
+  label. The status line was cleared when an export ended and stayed empty for the next one.
+
+- CSV/Excel Import hands uploaded bytes directly to isolated job processes on the same machine,
+  so concurrent imports keep working without routing file contents through another node.
+
+- Import stops before creating a table when its requested project URL alias cannot be registered.
+  Unlabeled Images and the other import formats no longer silently report success with full source
+  paths after an alias conflict or configuration-write failure. URL encoding remains handled by 3LC.
+- A YOLO import can be read where its data lives. tlc refuses a YOLO table whose source is remote
+  unless the table allows fetching it, and checks this whenever the table is loaded. A local import
+  whose URL alias points at a bucket was written, then refused by every reader ("malformed data" in
+  the Dashboard), and an import straight from a bucket failed. The importer now allows it.
+
+### Changed
+
+- Requires plugin SDK 0.7 (`3lc-compute-plugin-sdk>=0.7.0,<0.8.0`), so the plugins' workers get its
+  worker (a job's outcome survives a controller that disconnects or restarts mid-run) and its Browse
+  panel (`mode: "any"` picks a file or a folder). Every plugin's `min_service_version` is 1.2.0: a 1.1
+  Compute Service implements an older SDK line and would refuse these workers, so it keeps offering the
+  plugins' earlier catalog versions instead. The pages need no change: they use the flat `PLUGIN_API`
+  members, `PluginJobs` and `TlcData`, which SDK 0.7's frame runtime keeps.
+- Requires Python 3.11 or newer, as the SDK always has (3.10 could never resolve it). The lock takes the
+  staged SDK 0.7.0 and the staged 3lc core it needs.
+#### Browse panel
+
+- **The Browse panel under a path field is the SDK's file chooser.** A Location line names the place being
+  browsed (the machine's folder, a bucket); a path bar follows the browsing; a click opens a folder or
+  picks a file; the arrow keys, Enter, Backspace and Escape work; the Importer's folder fields dim files
+  and pick with "Select this folder"; and a double-click in the empty field opens it, as it does in the
+  table fields.
+- **Export's Output Path is a Save dialog that knows the table and the format.** For CSV, Excel and COCO
+  the chooser's name box starts with a name made from the table (`TestCoco-train.csv`: project, dataset
+  and table joined with `-`, repeats and `initial` dropped; `/columns` sends it as `suggested_stem`), Save
+  picks `<folder>/<name>`, a typed name without the extension gets it, and a click on an existing file
+  names it ("Replaces …"). For YOLO, which writes a folder, the box names a new folder, `<project>-yolo`,
+  one per project so train and val export into the same dataset. A line under the field says what the
+  export writes, as the server reads the value; a value named for the format before follows a switch to
+  another file format (`x.csv` → `x.xlsx`); a YOLO value with an extension disables Export with "Choose a
+  folder, not a file, to enable Export."; the help text says what each format needs; and the chooser, if
+  open, follows a format switch.
+
+#### Actions that cannot run yet
+
+- **Export waits for what an export needs, and says so.** It stays disabled until there is a table, an
+  output path and, for CSV and Excel, a ticked column; the line under it and its tooltip name the first
+  thing missing ("Tick at least one column to enable Export."), and say to wait while the table's
+  columns are listed or while an export runs. A click no longer reports a missing field afterwards.
+- **Export's Select all and Deselect all** are disabled until the table's columns are listed, and
+  while they would change nothing ("Nothing to deselect: no column is ticked."), saying so in their
+  tooltips.
+- **Merge Tables says what it waits for.** It was already disabled until two distinct tables with the
+  same columns were chosen; the line under it and its tooltip now say which ("Choose Table B to enable
+  Merge Tables.", "Choose tables with the same columns to enable Merge Tables.", or to wait while the
+  columns are compared or the merge runs).
+- **Split Table is disabled until a table is chosen**, and while a split runs, saying why on the line
+  under it and in its tooltip, instead of answering a click with "Select a table to split."
+- **Compute Metrics says what it waits for.** It stays disabled until a table is added, the metric list
+  has loaded and a metric is selected, and while metrics are computed; the line under it and its
+  tooltip name the first ("Select at least one metric, or click Recommended, to enable Compute
+  Metrics."), also after a preset fills the form. The alerts a click raised are gone.
+- **Image Metrics' Select All, Clear and Recommended** are disabled while the metric list loads and
+  while they would change nothing ("Nothing to clear: no metric is selected."), saying so in their
+  tooltips.
+- **Import says what it waits for.** The format form's Import names the first required field left
+  empty ("Fill in Project Name to enable Import YOLO Dataset."), an annotations path with no COCO
+  annotations, detected splits all unticked, a cloud project whose alias would point at a local disk,
+  and a running import, on the line under it and in its tooltip; also after split detection or
+  "Import Next Split" fill the form.
+- **The CSV / Excel wizard's Next and Import say what they wait for.** Next (step 2) is disabled until a
+  column is ticked, instead of answering with a toast. Import (step 3) waits for a project and a dataset
+  name, or the table to extend, and is disabled while "Run on" is a GPU node ("Set Run on to this
+  computer to enable Import: …"), from the moment Run on changes rather than after a click. Select All
+  and Deselect All are disabled while they would change nothing.
+
+#### Image Metrics: presets
+
+- **The Config bar is the SDK's preset bar.** One line at the top of the page: a select with Default
+  settings (the recommended metrics) and the saved presets (metric count and age in the label), Save
+  as… that opens a prefilled name field in the bar, and a trash icon that asks in the bar. The entry
+  the form came from gains "· modified" once the form differs; picking it again reverts. A preset is
+  a template of the whole form, **tables included**: picking one fills the form, only Save writes one.
+  The "Config Name" field and "+ New", "Save New" and "Delete" are gone with the bar. Saved configs
+  appear as presets as they are (with no tables); the config the old bar remembered opens once more,
+  then the page opens as it was last left in this browser.
+- **Opened from a table**, that table is the list (the preset's tables are set aside) and stays
+  while the page is open, also when another preset is picked.
+- A saved config now holds `table_urls`. Requires SDK 0.5.5.
+
+#### Data movement
+
+- **Importer: aliases follow the SDK's one rule for picked folders (`register_source_alias`).** The
+  behaviour for a source root above the picked folder is unchanged; an alias folder that is not
+  above the picked folder (a durable copy elsewhere) now folds the rows from the folder read and
+  saves the alias on the copy, like every other plugin using the alias card. Requires an SDK with
+  `register_source_alias`.
+
+- **Importer references existing data without relocating it.** Regular and CSV imports no longer offer or perform permanent copies. Put data where the project can read it first (Storage copies between buckets; a local folder is uploaded with a tool such as `aws s3 sync`), then import from that source. Old saved requests that explicitly ask for copying fail with an explanation that says so, before writing a table or alias.
+- **Exporter: a bucket URL from its own picker is a valid destination.** The output picker offered
+  buckets, but the export refused any URL ("Path must be absolute"). A bucket export is now written
+  to a local scratch folder and uploaded under the URL — a file URL (`…/export.csv`) names the
+  file, anything else is the prefix — with upload progress on the job, existing objects
+  overwritten as local files are. The never-sent `alias_overrides` body key is no longer read; the
+  SDK worker applies the host's `_alias_overrides` around the job.
+- **Importer: a CSV import aimed at a GPU node says why it cannot run there.** The uploaded file is
+  held by the importer's worker on the computer it was uploaded to, so a node run failed with "File
+  session expired". The fragment now refuses up front when "Run on" is a node, and the job's
+  message explains where the upload lives and what to do.
+- **Importer: the alias stays on the folder you picked when a run reads a copy.** When the Hub points
+  an import at a copy of its data on a GPU node, or at a path named there, the persisted alias keeps
+  pointing at the picked folder and only the run's session alias follows the copy, so the table's
+  paths resolve to the source everywhere. The fragment echoes its source fields
+  (`submitted_sources`) so the import can tell. An alias set above the source folder (a dataset
+  root) moves by the same subfolders; when the copy does not keep that layout, the import refuses
+  rather than writing paths that resolve to the wrong place.
+- **Importer: a missing source fails the import before anything acts on it.** Required fields and
+  every data-source path are checked on the machine the import runs on before the alias is
+  registered in the project, so a mistyped path, or one that exists
+  only on another machine, no longer leaves a persisted alias behind. The
+  message names the field, the path and the machine.
+- **The manifests declare the data each run reads and writes.** `[runtime] data_inputs` /
+  `data_outputs` name the run-body keys that hold data: the importer's source fields
+  (`dataset_yaml`, `annotations_file`, `image_folder`, `folder_path`, `csv_path`, and `table_url`
+  for a CSV extend), the exporter's `table_url` and `output_path`, the merger's `table_urls`, and
+  the splitter's and Image Metrics' `table_url`. A Hub that plans data movement asks where that
+  data is for the chosen machine before the run starts; older hosts ignore the keys. Table
+  Statistics has no run body and declares none.
+
+#### Merge: two or more tables
+
+- **Merge takes two or more tables, as a list.** The Table A and Table B fields are now a list with an
+  add field under it, as in Image Metrics; Browse Tables marks the listed tables "Added", and a table
+  already listed is not added again. Each row shows the table's name, URL and row count; ↑ and ↓ change
+  the order the rows are stacked in, and × removes it.
+  When the columns differ, a small table under the list shows the columns that are not in every table,
+  and which tables have each of them. Each table's columns are read once, so a reorder reads nothing. The
+  output's project and dataset come from the first table. The automatic name joins the names of up to
+  three tables (`a_b_c_merged`), else is the first's name and how many more (`a_and_4_more_merged`), and
+  the empty name field shows it as it will be.
+  The Actions menu offers Merge for 2 to 10 selected tables, which it opens with, and its description
+  says it stacks rows (it said it combined columns).
+
+#### Other changes
+
+- **Split stays as it was while you are elsewhere in the Hub.** Split asks to be kept (`[ui] capabilities
+  = ["keep"]`): a Hub that keeps pages hides it instead of closing it, and going back shows the chosen
+  table, the ratios and a running split's progress as they were. When the page loads again all the same
+  (a reload, or the Hub ending it while it was hidden), its form comes back as you left it, unless it
+  opens for another table; Reset in its heading starts it over. With a Hub or Compute Service that
+  doesn't keep pages, Split opens fresh as before.
+- **Split sends its form as the run's parameters.** Each field's name is the parameter it sets
+  (`table_url`, `strategy`, `train_pct`, `val_pct`, `test_pct`, `seed`), and the page sends them as they
+  are (`PLUGIN_API.state.values()`). The split decides the seed: a whole number as given, 0 included, else
+  42. Split now needs Compute Service 1.3.0 (`min_service_version`).
+- **Split lists its jobs under the form.** As the Queue does: the splits under way, then the last five that
+  ended, each with its progress, its rows per split, Open (the project's tables) and Stop. Details on a
+  split's card shows its strategy and seed while it runs, and once it has ended what it did: the rows it
+  split, the strategy and the seed. The list includes splits started
+  elsewhere (another tab, someone else on the same Compute Service) and stays current, so a
+  split that ended while the page was closed is there when it opens. Split Table starts a split and is ready
+  for the next one; each is named after its table and ratio (`cats/initial · 70/20/10`). The result box and
+  the progress bar under the button are gone. Split now needs Hub 1.3.0 (`min_frontend_version`), and plugin
+  SDK 0.8 in its environment (`ctx.output`, the `splitter` extra).
+- **Split Table waits while the chosen table no longer exists.** A table deleted while Split was hidden, or
+  before its form came back, is named gone under the field, and Split Table says to choose a table that
+  exists.
 - **Merge, Split and Export use the Hub's table field (`<tlc-table-field>`).** Browse…, or a
   double-click in an empty table field, opens Browse Tables, which opens at the table the field holds.
   These three now need Hub 1.2.0 (`min_frontend_version`); an older Hub shows them disabled with an
   update badge. Import renders its `table_picker` fields the same way, though no format has one yet.
-- **Image Metrics lists its tables with the Hub's table list instead of "+ Add Table".** Each row shows the
-  table's name, URL, row count and image columns (or that it can't be opened), and ×
-  removes it; the table field under the rows adds one, by Browse…, a double-click or a pasted URL and Enter.
-  Browse Tables marks the tables already listed "Added", and a table already listed is not added again. A table
-  without image columns stays in the list, saying so in its row, and Compute Metrics names it until it is
-  removed; before, it vanished from the list with a message that went after five seconds. A URL can now be
-  pasted; before, the picker was the only way in. Image Metrics now needs Hub 1.3.0 and Compute Service 1.3.0.
+- **Image Metrics adds tables with a table field instead of "+ Add Table".** The field sits under the
+  list of chosen tables: a table picked there, by Browse…, a double-click or a pasted URL and Enter,
+  joins the list and the field empties for the next. Browse Tables marks the tables already in the
+  list as this field's selection ("Added"). A URL can now be pasted; before, the picker was the only way in. Image Metrics now
+  needs Hub 1.2.0.
 
+- **Run results can be closed, and look the same in every plugin.** Import, Export, Merge, Split and
+  Image Metrics draw their result with the Hub's shared result box (`PLUGIN_API.showResult`), which
+  has a close button (✕). Image Metrics' own banner is gone, and so is the second copy of it that a
+  run could leave behind. On a frontend that predates the shared box, the result shows its message
+  and links without the details or the close button.
 - **Importer: no Hugging Face dependencies.** Its extra no longer installs `datasets` and `transformers`,
   which nothing in the importer used. Its descriptions name the formats it imports (CSV, Excel, COCO, YOLO,
   image folders) instead of Parquet and Hugging Face, which it never read; Hugging Face imports are the
@@ -449,9 +520,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Merge: a table changed after a successful column check no longer leaves Merge Tables enabled**
   until the new check answers, and a change while a merge runs no longer re-enables it.
 - **Split: a split cancelled from the Queue no longer leaves Split Table disabled** until the page is
-  reloaded. Split's job list shows the stopped split, and the tables it made before the stop.
+  reloaded; the page says "Split cancelled."
 - **Split: a Random Seed of 0 is used as 0.** The page and the job both replaced it with 42, so a seed-0
   split was the seed-42 split and its result said seed 42. A blank seed still means 42.
+- **Image Metrics: Compute Metrics stays disabled while metrics are computed.** Changing the metric or
+  table selection during a run re-enabled it. When no job could be started at all, it stayed disabled
+  until a reload; the page now says "Not started" and enables it again.
+- **Image Metrics runs until every table's job has ended.** With several tables, the first job to end
+  made the page look idle while the others ran: Cancel went away, and Compute Metrics could start them
+  again. Cancel now stops every table's job, the bar shows the run's progress ("1 of 3 tables done"),
+  and each table's result is shown, not only the last. Cancel also ends the run with one table, where the
+  page waited until a reload. Another tab's Image Metrics jobs no longer end this page's run, and a page
+  opened while jobs run follows all of them, not only the first.
 - **Import: the CSV wizard no longer starts an import without its names.** A missing project or
   dataset name, or table to extend, reached the job, which refused it. With a COCO annotations file
   named directly, Import stayed disabled after detection filled the images folder, until another field
