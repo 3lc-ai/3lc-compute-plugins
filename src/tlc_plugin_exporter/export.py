@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import platform
 import re
 import tempfile
 from dataclasses import dataclass, field
@@ -373,7 +374,7 @@ def plan_export(request: ExportRequest) -> Plan:
         _refuse_columns_not_in(columns, request.columns, drawn)
     output = request.output_path
     if name == "yolo" and output:
-        _refuse_what_yolo_cant_write(request, drawn)
+        _refuse_what_yolo_cant_write(request, table, drawn)
     chosen = (request.columns or columns) if name in TABULAR else []
     target = _target(output, name) if output else ""
     return Plan(request=request, table=table, target=target, columns=chosen, drawn=drawn)
@@ -407,9 +408,10 @@ def _refuse_what_tlc_cant_export(table: Any, format_name: str, drawn: dict[str, 
         raise RequestProblems.one(msg, "format", page=drawn)
 
 
-def _refuse_what_yolo_cant_write(request: ExportRequest, drawn: dict[str, Any]) -> None:
+def _refuse_what_yolo_cant_write(request: ExportRequest, table: Any, drawn: dict[str, Any]) -> None:
     """Refuse a YOLO output tlc's YOLO export refuses: a file, a folder whose name has a dot (an extension, to tlc:
-    ``v1.5-yolo``, a bucket ``s3://my.bucket``), and symlinks anywhere but on the machine the export runs on."""
+    ``v1.5-yolo``, a bucket ``s3://my.bucket``), and symlinks it can't make: in a bucket, on Windows, or to images
+    that are not on the machine the export runs on."""
     from tlc import Url
 
     output = request.output_path
@@ -422,6 +424,38 @@ def _refuse_what_yolo_cant_write(request: ExportRequest, drawn: dict[str, Any]) 
     if request.image_strategy == "symlink" and is_url(output):
         msg = "Symlinks are made on the machine the export runs on, not in a bucket: choose copy or ignore"
         raise RequestProblems.one(msg, "image_strategy", page=drawn)
+    if request.image_strategy == "symlink":
+        _refuse_symlinks_tlc_refuses(table, output, drawn)
+
+
+def _refuse_symlinks_tlc_refuses(table: Any, output: str, drawn: dict[str, Any]) -> None:
+    """Refuse symlinks where tlc's YOLO export refuses them, by tlc's own rule: on Windows, and to images that are not
+    on the machine the export runs on.
+
+    The check asks on the Compute Service's machine, and the job again where it runs before it writes anything, so a
+    job on a node is refused there when that machine can't make them.
+    """
+    from tlc import Url
+    from tlc.constants import IMAGE
+    from tlc.export.exporters.yolo import YoloExporter
+
+    try:
+        # The column the export reads the images from: tlc's own, as the export names none. tlc's `register_exporter`
+        # types the class it decorates as `type[Exporter]`, which has no such method.
+        YoloExporter._validate_symlink_requirements(Url(output), table, IMAGE)  # ty: ignore[missing-attribute]
+    except ValueError as error:
+        logger.info("tlc refuses symlinks to %s: %s", output, error)
+        if platform.system() == "Windows":
+            msg = "Symlinks can't be made on Windows: choose copy or ignore"
+        else:
+            msg = (
+                "The table's images are in a bucket, and symlinks link to files on the machine the export runs on: "
+                "choose copy or ignore"
+            )
+        raise RequestProblems.one(msg, "image_strategy", page=drawn) from None
+    except Exception:
+        # A table without tlc's image column, for one: the export says so itself.
+        logger.warning("Could not ask tlc whether symlinks can be made to %s", output, exc_info=True)
 
 
 def _refuse_columns_not_in(columns: list[str], chosen: list[str], drawn: dict[str, Any]) -> None:

@@ -151,8 +151,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   annotation column ("Export Format: The table has no boxes, segmentation or keypoints to export as COCO:
   choose CSV or Excel"), a column the table doesn't have, an empty output, and a YOLO output that names a
   file, or a folder whose name has a dot, which tlc's YOLO export reads as a file and refuses (the chooser
-  suggests `v1_5-yolo` for the project `v1.5`, where it suggested `v1.5-yolo`), and symlinks to a bucket.
-  The job checks the same before it writes anything. The `/formats`, `/columns`, `/compute` and
+  suggests `v1_5-yolo` for the project `v1.5`, where it suggested `v1.5-yolo`), and symlinks tlc's YOLO export
+  can't make, asked of tlc: in a bucket, on Windows ("Image handling: Symlinks can't be made on Windows: choose copy
+  or ignore"), or to images in a bucket. The job checks the same before it writes anything. The `/formats`, `/columns`, `/compute` and
   `/execute` routes are gone, and so is the `export_result` event: the formats are in the page as it is
   served. The options are headed "Options", where the heading named the format ("CSV Options"). Export and
   the line under it are in view before a format is chosen, saying what Export waits for; they came with the

@@ -69,7 +69,8 @@ def _schema(kind: str) -> Any:
 class _Table:
     """A table of ``rows`` (dicts), with what the export reads of a ``tlc.Table``; records what it was asked to export.
 
-    ``exportable`` is what tlc's YOLO and COCO exporters say of it: whether they can, or what they raise.
+    ``exportable`` is what tlc's YOLO and COCO exporters say of it: whether they can, or what they raise; ``symlinks``
+    what tlc's YOLO export raises when asked whether it can link to the table's images, ``None`` when it can.
     """
 
     def __init__(
@@ -90,6 +91,7 @@ class _Table:
         self._url_columns = list(url_columns)
         self.project_name, self.dataset_name, self.name = "proj", "ds", "train"
         self.exportable = exportable
+        self.symlinks: Exception | None = None
         self.exports: list[dict[str, Any]] = []
 
     def __len__(self) -> int:
@@ -120,6 +122,12 @@ class _Exporter:
             raise table.exportable
         return table.exportable
 
+    @staticmethod
+    def _validate_symlink_requirements(output_url: Any, table: _Table, image_column: str) -> None:
+        assert image_column == "image", "the column tlc's YOLO export reads the images from"
+        if table.symlinks is not None:
+            raise table.symlinks
+
 
 ROWS = [
     {"image": "<DATA>/a.jpg", "label": 1, "boxes": [1, 2], "weight": 1.0},
@@ -142,9 +150,14 @@ def _fake_tlc(monkeypatch: pytest.MonkeyPatch, *tables: _Table) -> None:
     exporters = types.SimpleNamespace(
         ExporterRegistry=types.SimpleNamespace(get_exporter_for_format=lambda name: _Exporter())
     )
-    fake = types.SimpleNamespace(Table=types.SimpleNamespace(from_url=from_url), Url=_Url, export=exporters)
+    constants = types.SimpleNamespace(IMAGE="image")
+    fake = types.SimpleNamespace(
+        Table=types.SimpleNamespace(from_url=from_url), Url=_Url, export=exporters, constants=constants
+    )
     monkeypatch.setitem(sys.modules, "tlc", fake)
+    monkeypatch.setitem(sys.modules, "tlc.constants", constants)
     monkeypatch.setitem(sys.modules, "tlc.export", exporters)
+    monkeypatch.setitem(sys.modules, "tlc.export.exporters.yolo", types.SimpleNamespace(YoloExporter=_Exporter))
     WRITTEN.clear()
 
 
@@ -404,6 +417,35 @@ def test_an_annotation_export_of_a_table_tlc_cant_export_so_is_refused(
     problem, _ = _problem(format="coco", output_path="/exports")
     assert problem == {"field": "format", "message": message}
     assert _plan(format="csv", output_path="/exports").target == "/exports/export.csv", "a table export still can"
+
+
+@pytest.mark.parametrize(
+    ("system", "message"),
+    [
+        ("Windows", "Symlinks can't be made on Windows: choose copy or ignore"),
+        (
+            "Linux",
+            "The table's images are in a bucket, and symlinks link to files on the machine the export runs on: choose "
+            "copy or ignore",
+        ),
+    ],
+)
+def test_symlinks_tlc_cant_make_are_refused_by_the_check(
+    monkeypatch: pytest.MonkeyPatch, table: _Table, system: str, message: str
+) -> None:
+    fields = {"format": "yolo", "output_path": "/exports/proj-yolo", "image_strategy": "symlink"}
+    assert _plan(**fields).target == "/exports/proj-yolo", "symlinks tlc can make"
+    table.symlinks = KeyError("image")
+    assert _plan(**fields).target == "/exports/proj-yolo", "tlc can't tell: its export will"
+    monkeypatch.setattr(export.platform, "system", lambda: system)
+    table.symlinks = ValueError("tlc's reason")
+    problem, drawn = _problem(**fields)
+    assert problem == {"field": "image_strategy", "message": message}
+    assert drawn["suggested name"] == "proj-yolo"
+    assert _plan(**{**fields, "image_strategy": "copy"}).target == "/exports/proj-yolo", "copies tlc can make"
+    events = _run({"table_url": URL, **fields})
+    assert events[-1]["message"] == f"image_strategy: {message}", "the job checks the same before it writes"
+    assert table.exports == []
 
 
 def test_an_exporter_that_cant_answer_refuses_nothing(table: _Table) -> None:
