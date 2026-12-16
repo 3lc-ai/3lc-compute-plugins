@@ -21,6 +21,11 @@ from tlc_plugin_importer.plan import SOURCE_LABELS, Item, plan_import
 from tlc_plugin_importer.request import REQUIRED_SOURCES, ImportRequest
 
 PLUGIN_DIR = Path(imp.__file__).parent
+#: What the check says of the YAML "[1, 2".
+BROKEN_YAML = (
+    "The file can't be read as a YOLO dataset YAML: expected ',' or ']', but got '<stream end>' on line 1; "
+    "correct it, or choose another YAML file"
+)
 
 
 def _image_folder(item: Item) -> str:
@@ -189,6 +194,17 @@ def test_a_yaml_that_cannot_be_read_or_lists_no_split_is_refused(data: Path) -> 
     assert problem["message"].startswith("The file can't be read as a YOLO dataset YAML on ")
     assert problem["message"].endswith(": choose a YAML file that exists there")
     data.mkdir(parents=True)
+    # A file that is there and is no YOLO dataset YAML says what is wrong in it.
+    for text, why in [
+        ("train: images\nval: [a\nnames: [cat]\n", "expected ',' or ']', but got ':' on line 3"),
+        ("- train\n- val\n", "it holds no keys such as train, val and names"),
+        (b"\x89PNG\r\n\x1a\n\xff", "it is not a text file"),
+    ]:
+        broken = data / "broken.yaml"
+        broken.write_bytes(text if isinstance(text, bytes) else text.encode())
+        refusal = _refusal(format="yolo", dataset_yaml=str(broken))
+        message = f"The file can't be read as a YOLO dataset YAML: {why}; correct it, or choose another YAML file"
+        assert refusal.problems == [{"field": "dataset_yaml", "message": message}]
     (data / "empty.yaml").write_text("names: [cat]\n", encoding="utf-8")
     refusal = _refusal(format="yolo", dataset_yaml=str(data / "empty.yaml"))
     assert refusal.problems == [
@@ -316,9 +332,7 @@ def test_the_check_refuses_a_listed_source_that_is_there_and_cannot_be_read(data
     broken.write_text("[1, 2", encoding="utf-8")
     with pytest.raises(RequestProblems) as refused:
         imp.ImportPlugin().check(_request(format="yolo", dataset_yaml=str(broken)))
-    (problem,) = refused.value.problems
-    assert problem["field"] == "dataset_yaml"
-    assert problem["message"].startswith("The file can't be read as a YOLO dataset YAML on ")
+    assert refused.value.problems == [{"field": "dataset_yaml", "message": BROKEN_YAML}]
 
 
 def test_a_coco_file_or_a_folder_whose_files_bring_no_images_takes_an_images_folder(data: Path) -> None:

@@ -52,6 +52,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   covers its images folder also when the project name is typed first; it used to point at the folder the
   file sits in.
 
+- Import says what is wrong in a YOLO dataset YAML that is there and can't be read: what the YAML parser
+  found and its line ("Dataset YAML: The file can't be read as a YOLO dataset YAML: expected ',' or ']',
+  but got ':' on line 3; correct it, or choose another YAML file"), that it holds no keys such as train,
+  val and names, or that it is not a text file. Only a YAML that isn't there asks for one that exists.
+
 - CSV/Excel Import names the classes of an integer categorical column by the column's own values. Values 1,
   2 and 3 used to get their labels shifted by one, and the highest value none.
 

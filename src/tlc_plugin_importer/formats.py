@@ -75,20 +75,39 @@ def _yolo_resolve(value: str, base: str) -> str:
     return resolved if pu.is_url(resolved) else str(Path(resolved).resolve())
 
 
+class NotYoloYaml(ValueError):
+    """A file that is read and is no YOLO dataset YAML; its message says why, as a reason a person can act on."""
+
+
+def _parse_problem(error: Exception) -> str:
+    """What the YAML parser found wrong, with the line it found it on."""
+    import yaml
+
+    if isinstance(error, yaml.MarkedYAMLError) and error.problem and error.problem_mark:
+        return f"{error.problem} on line {error.problem_mark.line + 1}"
+    return str(error).splitlines()[0]
+
+
 def read_yolo(dataset_yaml: str) -> Yolo:
     """Read a YOLO dataset YAML, a local file or a URL.
 
     Raises:
-        ValueError: The file is not a YOLO dataset YAML.
-        Exception: Whatever reading or parsing the file raises.
+        NotYoloYaml: The file is read, and is not a YOLO dataset YAML: not text, not YAML, or not a mapping.
+        Exception: Whatever reading the file raises.
 
     """
     import yaml
 
-    cfg = yaml.safe_load(pu.read_text(dataset_yaml)) or {}
+    try:
+        cfg = yaml.safe_load(pu.read_text(dataset_yaml)) or {}
+    except UnicodeDecodeError:
+        msg = "it is not a text file"
+        raise NotYoloYaml(msg) from None
+    except yaml.YAMLError as error:
+        raise NotYoloYaml(_parse_problem(error)) from None
     if not isinstance(cfg, dict):
-        msg = f"{dataset_yaml} is not a YOLO dataset YAML (expected a mapping)."
-        raise ValueError(msg)
+        msg = "it holds no keys such as train, val and names"
+        raise NotYoloYaml(msg)
     yaml_dir = pu.parent_of(dataset_yaml)
     path = str(cfg.get("path", "") or "")
     # The dataset root: the YAML's ``path`` (relative to the YAML's folder), else that folder.

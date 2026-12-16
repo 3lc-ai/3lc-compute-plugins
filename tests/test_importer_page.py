@@ -183,8 +183,8 @@ def test_yolo_waits_for_a_yaml_it_can_read_and_a_ticked_split(page: PluginPage, 
     page.set("#importer-dataset-yaml", str(broken))
     _why(
         page,
-        f"Dataset YAML: The file can't be read as a YOLO dataset YAML on {machine_name()}: "
-        "choose a YAML file that exists there",
+        "Dataset YAML: The file can't be read as a YOLO dataset YAML: expected ',' or ']', but got '<stream end>' "
+        "on line 1; correct it, or choose another YAML file",
     )
     assert _text(page, "#importer-splits-boxes") == []
     page.set("#importer-dataset-yaml", str(yaml))

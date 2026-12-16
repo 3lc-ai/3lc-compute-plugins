@@ -49,7 +49,7 @@ def test_a_yaml_that_counts_its_classes_names_none(tmp_path: Path) -> None:
 def test_a_missing_yaml_and_one_that_is_no_mapping_raise(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         formats.read_yolo(str(tmp_path / "missing.yaml"))
-    with pytest.raises(ValueError, match="not a YOLO dataset YAML"):
+    with pytest.raises(formats.NotYoloYaml, match="it holds no keys such as train, val and names"):
         formats.read_yolo(_yaml(tmp_path, "- a\n- b\n"))
 
 

@@ -185,6 +185,9 @@ def _chosen(request: ImportRequest, found: list[str], facts: dict[str, Any]) -> 
 def _plan_yolo(request: ImportRequest) -> Plan:
     try:
         yolo = formats.read_yolo(request.dataset_yaml)
+    except formats.NotYoloYaml as error:
+        msg = f"The file can't be read as a YOLO dataset YAML: {error}; correct it, or choose another YAML file"
+        raise RequestProblems.one(msg, "dataset_yaml") from None
     except Exception as error:
         logger.info("Could not read the YOLO YAML %s: %s", request.dataset_yaml, error)
         msg = (
