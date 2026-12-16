@@ -135,8 +135,9 @@ def test_the_page_shows_each_tables_image_columns_and_starts_a_job(monkeypatch: 
                 "metric_ids": "mean_red\nentropy",
                 "output_name_suffix": "q",
                 "_config_id": "",
+                "title": "d/photos and 1 more · 2 metrics",
             }
-        ], "the run body is the page's fields, nothing else"
+        ], "the run body is the page's fields and the check's title, nothing else"
         assert page.errors == []
 
 
@@ -251,6 +252,9 @@ def test_a_preset_fills_the_form_and_the_run_names_it_while_unchanged(monkeypatc
             "metric_ids": "sharpness\nentropy",
             "output_name_suffix": "sharp",
             "_config_id": saved.id,
+            # The runtime names the job by the check's title. The check ran before the preset was picked, so the
+            # title has no preset name; the job's own title, from the request, has it.
+            "title": "d/scans · 2 metrics",
         }
         assert (edited["metric_ids"], edited["_config_id"]) == ("sharpness\ncontrast\nentropy", ""), "a changed form"
         assert page.errors == []

@@ -518,8 +518,9 @@ def test_the_page_shows_what_a_split_would_make_and_starts_it(monkeypatch: pytes
                 "val_pct": 19,
                 "test_pct": 1,
                 "seed": 42,
+                "title": "d/initial · 80/19/1",
             }
-        ], "the run body is the mode's fields, nothing else: the rows to keep stay in their field, unsent"
+        ], "the run body is the mode's fields and the check's title: the rows to keep stay in their field, unsent"
         assert page.errors == []
 
 

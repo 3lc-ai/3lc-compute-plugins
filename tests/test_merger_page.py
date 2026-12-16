@@ -126,9 +126,9 @@ def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(m
         page.frame.wait_for_function("() => document.getElementById('merger-facts').textContent.includes('both')")
         page.frame.click("[data-start]")
         page.frame.wait_for_function("() => !document.querySelector('[data-start]').disabled")
-        assert page.started() == [{"table_urls": [B, A], "dataset_name": "", "table_name": "both"}], (
-            "the run body is the page's fields, nothing else"
-        )
+        assert page.started() == [
+            {"table_urls": [B, A], "dataset_name": "", "table_name": "both", "title": "both · 2 tables"}
+        ], "the run body is the page's fields and the check's title, nothing else"
         assert page.errors == []
 
 

@@ -83,7 +83,7 @@ def _import(page: PluginPage) -> dict[str, Any]:
 
 
 def _body(format_name: str, **fields: str) -> dict[str, str]:
-    """A start's body: every field of the form, and the host's project and project root."""
+    """A start's body: every field of the form, the host's project and project root, and the check's title."""
     return {
         "format": format_name,
         "dataset_yaml": "",
@@ -157,7 +157,9 @@ def test_yolo_lists_the_yamls_splits_and_starts_one_job_for_those_ticked(page: P
     page.frame.wait_for_function(
         "() => document.getElementById('importer-makes').textContent === 'Makes the datasets pets_train, pets_val.'"
     )
-    assert _import(page) == _body("yolo", dataset_yaml=str(yaml), splits="train\nval", **_alias(data))
+    assert _import(page) == _body(
+        "yolo", dataset_yaml=str(yaml), splits="train\nval", title="pets · YOLO · train, val", **_alias(data)
+    )
 
 
 def test_yolo_waits_for_a_yaml_it_can_read_and_a_ticked_split(page: PluginPage, data: Path) -> None:
@@ -192,7 +194,9 @@ def test_yolo_waits_for_a_yaml_it_can_read_and_a_ticked_split(page: PluginPage, 
     _why(page, "Tick at least one split to enable Import.")
     assert page.start_button()[0]
     page.frame.check('.importer-split[value="val"]')
-    assert _import(page) == _body("yolo", dataset_yaml=str(yaml), splits="val", **_alias(data))
+    assert _import(page) == _body(
+        "yolo", dataset_yaml=str(yaml), splits="val", title="pets · YOLO · val", **_alias(data)
+    )
 
 
 def test_coco_lists_a_folders_splits_and_starts_one_job(page: PluginPage, data: Path) -> None:
@@ -218,7 +222,13 @@ def test_coco_lists_a_folders_splits_and_starts_one_job(page: PluginPage, data: 
     assert not page.frame.is_visible("#importer-annotation-type-choice")
     page.set("#importer-project", "Pets")
     # The alias covers the dataset's root, above every split's images, also after the project is typed.
-    assert _import(page) == _body("coco", annotations_file=str(annotations), splits="train\nval", **_alias(data))
+    assert _import(page) == _body(
+        "coco",
+        annotations_file=str(annotations),
+        splits="train\nval",
+        title="annotations · COCO · train, val",
+        **_alias(data),
+    )
 
 
 def test_coco_takes_one_file_with_the_images_folder_found_beside_it(page: PluginPage, data: Path) -> None:
@@ -234,7 +244,9 @@ def test_coco_takes_one_file_with_the_images_folder_found_beside_it(page: Plugin
     assert _text(page, "#importer-splits-boxes") == []
     page.set("#importer-project", "Pets")
     # One file's alias covers its images.
-    assert _import(page) == _body("coco", annotations_file=str(file), alias_token="VAL2017", **_alias(images))
+    assert _import(page) == _body(
+        "coco", annotations_file=str(file), alias_token="VAL2017", title="instances_val2017 · COCO", **_alias(images)
+    )
 
 
 def test_coco_offers_the_kinds_of_annotations_a_folder_holds(page: PluginPage, data: Path) -> None:
@@ -253,7 +265,14 @@ def test_coco_offers_the_kinds_of_annotations_a_folder_holds(page: PluginPage, d
     page.frame.select_option("#importer-annotation-type-choice", "captions")
     page.frame.wait_for_function("() => document.querySelectorAll('.importer-split').length === 1")
     assert _text(page, "#importer-splits-boxes") == ["Val"]
-    body = _body("coco", annotations_file=str(annotations), annotation_type="captions", splits="val", **_alias(data))
+    body = _body(
+        "coco",
+        annotations_file=str(annotations),
+        annotation_type="captions",
+        splits="val",
+        title="annotations · COCO · val",
+        **_alias(data),
+    )
     assert _import(page) == body
 
 
@@ -298,9 +317,15 @@ def test_coco_says_what_a_path_without_annotations_needs(page: PluginPage, data:
     assert page.start_button()[0]
 
 
-@pytest.mark.parametrize(("format_name", "extra"), [("folder", {}), ("unlabeled", {"modality": "detection"})])
+@pytest.mark.parametrize(
+    ("format_name", "extra", "title"),
+    [
+        ("folder", {}, "pets · Image folder"),
+        ("unlabeled", {"modality": "detection"}, "pets · Unlabeled images"),
+    ],
+)
 def test_a_folder_format_starts_one_job_with_the_folder(
-    page: PluginPage, data: Path, format_name: str, extra: dict[str, str]
+    page: PluginPage, data: Path, format_name: str, extra: dict[str, str], title: str
 ) -> None:
     folder = class_folders(data)
     _choose(page, format_name)
@@ -315,7 +340,7 @@ def test_a_folder_format_starts_one_job_with_the_folder(
     assert page.frame.inner_text('label[for="importer-dataset-name"]') == "Dataset Name"
     for field, value in extra.items():
         page.frame.select_option(f"#importer-{field}", value)
-    assert _import(page) == _body(format_name, folder_path=str(folder), **extra, **_alias(folder))
+    assert _import(page) == _body(format_name, folder_path=str(folder), title=title, **extra, **_alias(folder))
 
 
 def test_csv_detection_starts_one_job_with_the_csv_and_the_images(page: PluginPage, data: Path) -> None:
@@ -340,6 +365,7 @@ def test_csv_detection_starts_one_job_with_the_csv_and_the_images(page: PluginPa
         table_name="first",
         description="Boxes of pets",
         alias_token="IMAGES",
+        title="boxes · CSV detection",
         **_alias(folder),
     )
 
@@ -361,7 +387,9 @@ def test_another_format_takes_none_of_the_last_ones_sources(page: PluginPage, da
     page.frame.wait_for_function(
         "() => document.getElementById('importer-makes').textContent === 'Makes the dataset by-class.'"
     )
-    assert _import(page) == _body("folder", folder_path=str(folder), alias_token="BY_CLASS", **_alias(folder))
+    assert _import(page) == _body(
+        "folder", folder_path=str(folder), alias_token="BY_CLASS", title="by-class · Image folder", **_alias(folder)
+    )
 
 
 def test_the_alias_follows_the_source_until_it_is_edited(page: PluginPage, data: Path) -> None:
@@ -401,7 +429,7 @@ def test_the_page_opens_in_the_project_it_was_opened_from(data: Path) -> None:
         _choose(page, "folder")
         page.set("#importer-folder-path", str(folder))
         page.frame.wait_for_function("() => /Makes/.test(document.getElementById('importer-makes').textContent)")
-        assert _import(page) == _body("folder", folder_path=str(folder), **_alias(folder))
+        assert _import(page) == _body("folder", folder_path=str(folder), title="pets · Image folder", **_alias(folder))
         assert page.errors == []
 
 
@@ -433,6 +461,7 @@ def test_a_kept_form_comes_back_with_its_ticks_and_its_edited_alias(data: Path) 
                 dataset_yaml=str(yaml),
                 splits="train\ntest",
                 alias_token="MINE",
+                title="pets · YOLO · train, test",
                 alias_folder=str(data.parent),
                 alias_source_folder=str(data),
             )
