@@ -375,17 +375,31 @@ def test_columns_of_another_kind_fail_the_job_before_it_writes(monkeypatch: pyte
     assert joined == {}
 
 
-def test_a_write_that_fails_says_what_to_do_and_none_of_the_errors_text(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("error", "why"),
+    [
+        (
+            OSError("Connection reset by peer: s3://b/secret"),
+            "try again, and see the Compute Service's log if it fails again",
+        ),
+        (
+            PermissionError("file write_string failed: Permission denied"),
+            "the dataset d of p can't be written to; give the machine the merge runs on write access there",
+        ),
+    ],
+)
+def test_a_write_that_fails_says_what_to_do_and_none_of_the_errors_text(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, why: str
+) -> None:
     _fake_tlc(monkeypatch, _Table(A), _Table(B))
 
     def fail(tables: list[_Table], **kwargs: Any) -> Any:
-        msg = "PermissionError 403 s3://b/secret"
-        raise OSError(msg)
+        raise error
 
     monkeypatch.setattr(sys.modules["tlc"].Table, "join_tables", fail)
     assert _run({"table_urls": [A, B]})[-1] == {
         "event": "error",
-        "message": "The tables could not be merged: try again, and see the Compute Service's log if it fails again",
+        "message": f"The tables could not be merged: {why}",
         "job_id": "job-1",
     }
 

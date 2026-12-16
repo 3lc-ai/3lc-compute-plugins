@@ -65,9 +65,16 @@ class Plan:
                 root_url=ctx.project_root_url or None,
                 if_exists="rename",
             )
-        except Exception:
+        except Exception as error:
             logger.exception("Merge failed")
-            ctx.fail(f"The tables could not be merged: {TRY_AGAIN}")
+            why = TRY_AGAIN
+            if isinstance(error, PermissionError):
+                # The location refuses it each time: it is named.
+                why = (
+                    f"the dataset {self.dataset} of {self.project} can't be written to; give the machine the merge "
+                    "runs on write access there"
+                )
+            ctx.fail(f"The tables could not be merged: {why}")
         made = MergedTable(name=name_of(str(merged.url)), url=str(merged.url), rows=sum(self.rows))
         logger.info("Merged %d tables -> %s", len(self.tables), merged.url)
         return made

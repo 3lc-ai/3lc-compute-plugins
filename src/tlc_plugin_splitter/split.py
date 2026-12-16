@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from tlc_plugin_sdk.request import TRY_AGAIN, RequestProblems
+from tlc_plugin_sdk.shared.tables import table_name
 from tlc_plugin_sdk.words import count
 
 from tlc_plugin_splitter.request import PART_MODES, SplitRequest, SplitTable
@@ -39,11 +40,15 @@ def plan_split(table: Any, request: SplitRequest) -> Plan | WeightPlan:
     return plan_parts(table, request) if request.mode in PART_MODES else plan_weights(table, request)
 
 
-def make_tables(ctx: JobContext, plan: Plan | WeightPlan, write: Callable[[str], SplitTable]) -> list[SplitTable]:
-    """Each table ``plan`` makes, in turn, reported as ``splits`` as it is made; a stop ends it between two.
+def make_tables(
+    ctx: JobContext, plan: Plan | WeightPlan, write: Callable[[str], SplitTable], source: Any
+) -> list[SplitTable]:
+    """Each table ``plan`` makes beside ``source``, in turn, reported as ``splits`` as it is made; a stop ends it
+    between two.
 
     The first table made is the job's result, so a split stopped or failed after it has Open. A write that fails
-    says what was made before it, then fails the job with a sentence.
+    says what was made before it, then fails the job with a sentence: a location that can't be written to fails the
+    same way each time, and is named.
     """
     made: list[SplitTable] = []
     for name in plan.planned:
@@ -52,11 +57,17 @@ def make_tables(ctx: JobContext, plan: Plan | WeightPlan, write: Callable[[str],
         ctx.progress(percent=100 * len(made) // len(plan.planned), label=f"Making {name}")
         try:
             table = write(name)
-        except Exception:
+        except Exception as error:
             logger.exception("Writing %s failed", name)
             if made:
                 ctx.output("summary", summary(plan, made, failed=name))
-            ctx.fail(f"{name} could not be written: {TRY_AGAIN}")
+            why = TRY_AGAIN
+            if isinstance(error, PermissionError):
+                why = (
+                    f"the location beside {table_name(str(source.url))} can't be written to; give the machine the "
+                    "split runs on write access there"
+                )
+            ctx.fail(f"{name} could not be written: {why}")
         made.append(table)
         if len(made) == 1:
             ctx.result(table.url)
@@ -130,9 +141,11 @@ class Plan:
             part = table.delete_rows(
                 sorted(everything - set(keep)), table_name=name, description=f"{name} split ({len(keep)} rows)"
             )
+            # delete_rows writes the part on the side, which skips a location that can't be written to.
+            part.write_to_url()
             return SplitTable(name=name, url=str(part.url), rows=len(keep), groups=self.groups.get(name))
 
-        return make_tables(ctx, self, write)
+        return make_tables(ctx, self, write, table)
 
     def message(self, made: list[SplitTable]) -> str:
         """The job's sentence: the rows (and groups) each part got."""
@@ -336,7 +349,7 @@ class WeightPlan:
             revised.write_to_url()
             return SplitTable(name=name, url=str(revised.url), rows=rows)
 
-        return make_tables(ctx, self, write)
+        return make_tables(ctx, self, write, table)
 
     def message(self, made: list[SplitTable]) -> str:
         """The job's sentence: the rows kept, or the revisions made."""

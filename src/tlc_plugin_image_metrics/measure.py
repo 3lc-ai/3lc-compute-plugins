@@ -267,9 +267,16 @@ class Plan:
             )
             table.ensure_fully_defined()
             url = str(table.write_to_url())
-        except Exception:
+        except Exception as error:
             logger.exception("Writing %s failed", name)
-            ctx.fail(f"{name} could not be written: {TRY_AGAIN}")
+            why = TRY_AGAIN
+            if isinstance(error, PermissionError):
+                # The location refuses it each time: it is named.
+                why = (
+                    f"the location beside {listed.name} can't be written to; give the machine the job runs on write "
+                    "access there"
+                )
+            ctx.fail(f"{name} could not be written: {why}")
         logger.info("Measured %s -> %s", listed.url, url)
         return MeasuredTable(name=name_of(url), url=url, rows=listed.rows, columns=list(values))
 

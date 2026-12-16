@@ -40,8 +40,23 @@ class _Url(str):
         return self
 
 
+class _Part:
+    """A part ``delete_rows`` made: its URL, and whether it was written; ``refused`` is what writing it raises."""
+
+    def __init__(self, url: str, refused: Exception | None = None) -> None:
+        self.url = url
+        self.refused = refused
+        self.written = False
+
+    def write_to_url(self) -> None:
+        if self.refused is not None:
+            raise self.refused
+        self.written = True
+
+
 class _Table:
-    """``n`` rows and some columns; records the rows each part keeps."""
+    """``n`` rows and some columns; records the rows each part keeps, and the parts; ``refused`` is what writing a part
+    raises, by its name."""
 
     def __init__(self, n: int, columns: dict[str, list[Any]] | None = None, weights: list[float] | None = None) -> None:
         self.n = n
@@ -54,6 +69,8 @@ class _Table:
         self.rows_schema = types.SimpleNamespace(values=dict.fromkeys(self.columns, schema))
         self.url = _Url(URL)
         self.kept: dict[str, list[int]] = {}
+        self.parts: dict[str, _Part] = {}
+        self.refused: dict[str, Exception] = {}
 
     def __len__(self) -> int:
         return self.n
@@ -63,7 +80,9 @@ class _Table:
 
     def delete_rows(self, remove: list[int], table_name: str, description: str) -> Any:
         self.kept[table_name] = sorted(set(range(self.n)) - set(remove))
-        return types.SimpleNamespace(url=f"s3://b/projects/p/datasets/d/tables/{table_name}")
+        part = _Part(f"s3://b/projects/p/datasets/d/tables/{table_name}", self.refused.get(table_name))
+        self.parts[table_name] = part
+        return part
 
 
 def _request(**fields: Any) -> SplitRequest:
@@ -344,18 +363,46 @@ def test_a_table_that_cant_be_written_fails_the_job_with_a_sentence_and_keeps_th
     assert [e["run_url"] for e in events if e["event"] == "result"] == [TABLES + "train"], "Open, for what was made"
 
 
-def test_a_weight_revision_that_cant_be_written_fails_the_job_with_a_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
+#: What a table that can't be written beside ``initial`` says after its name.
+CANT_WRITE = (
+    "could not be written: the location beside initial can't be written to; give the machine the split runs on "
+    "write access there"
+)
+
+
+def test_a_part_beside_a_table_where_nothing_can_be_written_names_the_location(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    table = _Table(105)
+    _fake_tlc(monkeypatch, table)
+    events = _run({"table_url": URL})
+    assert events[-1]["event"] == "done"
+    assert [name for name, part in table.parts.items() if part.written] == ["train", "val", "test"], (
+        "each part is written, so a location that can't be written to fails"
+    )
+    table.refused = {"val": PermissionError("file write_string failed: Permission denied")}
+    events = _run({"table_url": URL})
+    assert events[-1] == {"event": "error", "message": f"val {CANT_WRITE}", "job_id": "job-1"}
+    assert _outputs(events)["summary"]["message"] == "Made 1 of 3 tables: train (74 rows). val failed."
+
+
+@pytest.mark.parametrize(
+    ("error", "why"), [(OSError("Disk quota exceeded"), TRY_AGAIN), (PermissionError("denied"), "")]
+)
+def test_a_weight_revision_that_cant_be_written_fails_the_job_with_a_sentence(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, why: str
+) -> None:
     _fake_tlc(monkeypatch, _Table(6))
 
     def refuse(self: Any) -> None:
-        msg = "Access denied"
-        raise OSError(msg)
+        raise error
 
     monkeypatch.setattr(
         sys.modules["tlc._core.objects.tables.from_table.edited_table"].EditedTable, "write_to_url", refuse
     )
     events = _run({"table_url": URL, "mode": "weighted_subset", "keep_count": 4})
-    assert events[-1]["message"] == f"weighted_subset_4 could not be written: {TRY_AGAIN}"
+    expected = f"weighted_subset_4 could not be written: {why}" if why else f"weighted_subset_4 {CANT_WRITE}"
+    assert events[-1]["message"] == expected
     assert "summary" not in _outputs(events), "nothing was made"
 
 

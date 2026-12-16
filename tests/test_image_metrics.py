@@ -459,15 +459,14 @@ def test_rows_without_an_image_dont_hide_a_column_none_of_whose_images_can_be_re
         assert list(written) == [TABLES + "photos-metrics"], "an image measured, or no image to measure"
 
 
-def _write_fails(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
-    """Make the write of the table ``name`` fail, as tlc's does where the location refuses it."""
+def _write_fails(monkeypatch: pytest.MonkeyPatch, name: str, error: Exception | None = None) -> None:
+    """Make the write of the table ``name`` fail with ``error``, by default one that is no reason of the person's."""
     edited = sys.modules[EDITED_TABLE].EditedTable
     write = edited.write_to_url
 
     def fail(self: Any) -> _Url:
         if str(self.url).endswith("/" + name):
-            msg = "PermissionError 403 s3://b/secret"
-            raise OSError(msg)
+            raise error or OSError("Connection reset by peer: s3://b/secret")
         return write(self)
 
     monkeypatch.setattr(edited, "write_to_url", fail)
@@ -485,6 +484,16 @@ def test_a_write_that_fails_says_what_to_do_and_none_of_the_errors_text(monkeypa
     }
     assert written == {}
     assert not any(e["event"] == "result" or e.get("name") in {"tables", "summary"} for e in events)
+
+
+def test_a_table_beside_one_where_nothing_can_be_written_names_the_location(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _photos())
+    _write_fails(monkeypatch, "photos-metrics", PermissionError("file write_string failed: Permission denied"))
+    events = _run({"table_urls": [PHOTOS]})
+    assert events[-1]["message"] == (
+        "photos-metrics could not be written: the location beside photos can't be written to; give the machine the "
+        "job runs on write access there"
+    )
 
 
 def test_a_job_that_fails_says_which_tables_it_made_first(monkeypatch: pytest.MonkeyPatch) -> None:

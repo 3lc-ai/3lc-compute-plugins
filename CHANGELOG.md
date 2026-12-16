@@ -23,7 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Image Metrics fails a job whose new table could not be written, saying so. It used to report the table as
   made: the write that defining the table does on the side only logged a failure, and was skipped where
-  the location can't be written to.
+  the location can't be written to. A location beside the table that can't be written to is named, as it fails
+  the same way each time ("photos-metrics could not be written: the location beside photos can't be written to;
+  give the machine the job runs on write access there"); any other failure says to try again.
+
+- Split fails a split whose tables can't be written beside the table, saying so ("train could not be written:
+  the location beside initial can't be written to; give the machine the split runs on write access there"). A
+  random, stratified or grouped split reported its tables as made there: the write that making a part does on
+  the side skips a location that can't be written to.
 
 - Image Metrics no longer replaces a column the table already has. A metric whose column a table already
   holds (measuring `photos-metrics` again, or a table with a `contrast` of its own) is refused: Compute
@@ -214,8 +221,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   request it runs with and, once it has ended, what it made and found: the source rows, and the label or group
   column it used. A weight split is named after what it makes (`cats/initial · keep 500`). A split stopped or
   failed between two tables keeps those it made, has Open, and says which ("Made 1 of 3 tables: train (74 rows).
-  The split was stopped."); a table that can't be written fails the split with "val could not be written: try
-  again, …". Split needs plugin SDK 0.9 in its environment (`RunRequest`, `ctx.request` and `ctx.output`, the
+  The split was stopped."); a table that can't be written fails the split, naming the location when it can't
+  be written to, and otherwise with "val could not be written: try again, …". Split needs plugin SDK 0.9 in its environment (`RunRequest`, `ctx.request` and `ctx.output`, the
   `splitter` extra).
 - **Image Metrics stays as it was while you are elsewhere in the Hub.** Image Metrics asks to be kept
   (`[ui] capabilities = ["keep"]`): the listed tables, the chosen metrics and the suffix are there when you
@@ -284,8 +291,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them, each with its progress, what it made ("Merged 3 tables into 'a_b_c_merged': 16 rows."), Open and
   Stop, titled by the new table and the number of tables (`a_b_merged · 2 tables`). Merge Tables starts a
   merge and is ready for the next. The result box, its View in Project link, the spinner and the elapsed
-  time under the button are gone. A merge that fails for a reason of the service's no longer shows the
-  error's text; it says to try again and points to the Compute Service's log. Merge now needs Compute
+  time under the button are gone. A merge that fails no longer shows the error's text: one whose dataset can't
+  be written to says so ("The tables could not be merged: the dataset train of cats can't be written to; give the
+  machine the merge runs on write access there"), and any other says to try again and points to the Compute
+  Service's log. Merge now needs Compute
   Service 1.4.0 and Hub 1.3.0 (`min_service_version`, `min_frontend_version`), and plugin SDK 0.9 in its
   environment.
 - **Image Metrics' list is the Hub's table list** (`<tlc-table-list>`): each row shows the table's name, URL, row
