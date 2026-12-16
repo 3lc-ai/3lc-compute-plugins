@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tlc_plugin_importer import _reconcile_coco_image_folder
+from tlc_plugin_importer.formats import reconcile_coco_image_folder as _reconcile_coco_image_folder
 
 
 def _write_coco_json(path: Path, file_names: list[str]) -> None:

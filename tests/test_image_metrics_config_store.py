@@ -42,3 +42,4 @@ def test_configs_in_the_legacy_folder_are_moved_on_first_build(tmp_path: Path, m
     assert store.directory == tmp_path / ".3lc-plugin-configs" / "image-metrics"
     saved = store.get_config("c1")
     assert saved is not None and saved.name == "old" and saved.metric_ids == ["brightness"]
+    assert saved.table_urls is None, "a preset saved without tables leaves the listed tables as they are"

@@ -1,236 +1,244 @@
 # Copyright 2026 3LC Inc.
 # SPDX-License-Identifier: Apache-2.0
-"""Merge's page: two or more tables, as a list (PBI 19068).
-
-The list's rules (the automatic name, the order, the column check and its message, and why Merge Tables waits) are
-pure functions in ``ui.html``, between two marker comments. These tests run that block in node; the page's wiring and
-the manifest's counts are pinned from their text.
-"""
+"""Merge's page: its fields are the request model's, and its list of tables is one of them, drawn as rows."""
 
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
-import tomllib
-from pathlib import Path
-from typing import Any
-
 import pytest
 
-merger = pytest.importorskip("tlc_plugin_merger")
+pytest.importorskip("tlc_plugin_sdk.request")
+pytest.importorskip("tlc_plugin_merger")
 
-needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
-
-PACKAGE = Path(merger.__file__).parent
-UI = (PACKAGE / "ui.html").read_text(encoding="utf-8")
-RULES = UI[UI.index("// ── List rules") : UI.index("// ── End of the list rules ──")]
-URLS = [f"s3://b/projects/p/datasets/d/tables/{name}" for name in "abcde"]
-READY = {"merging": False, "count": 3, "check": "ok", "index": None, "named": True}
+from test_merger import PLUGIN_DIR, TABLES, A, B, C, D, E, _fake_tlc, _Table
+from tlc_plugin_sdk.harness import PluginHarness, request_page_problems
+from tlc_plugin_sdk.page_harness import GONE_TABLE, open_page
 
 
-def _js(tmp_path: Path, expression: str) -> Any:
-    """Evaluate ``expression`` in node after the page's list rules, with ``URLS`` as ``urls``, and return its value."""
-    harness = tmp_path / "rules.js"
-    harness.write_text(
-        RULES + f"\nvar urls = {json.dumps(URLS)};\nprocess.stdout.write(JSON.stringify({expression}));\n",
-        encoding="utf-8",
-    )
-    done = subprocess.run(["node", str(harness)], check=True, capture_output=True, text=True)
-    return json.loads(done.stdout)
+def test_the_page_and_the_tool_are_the_request_model() -> None:
+    assert request_page_problems(PLUGIN_DIR) == []
 
 
-@needs_node
-def test_the_page_script_parses(tmp_path: Path) -> None:
-    script = tmp_path / "page.js"
-    script.write_text(UI[UI.index("<script>") + len("<script>") : UI.index("</script>")], encoding="utf-8")
-    subprocess.run(["node", "--check", str(script)], check=True)
+def test_the_page_lists_its_jobs_under_the_form() -> None:
+    page = (PLUGIN_DIR / "ui.html").read_text(encoding="utf-8")
+    assert page.index("data-start") < page.index('<tlc-job-list heading="Merge table jobs">')
+    assert page.index("</tlc-job-list>") < page.index('<details class="plugin-help">')
 
 
-@needs_node
-def test_a_table_is_named_by_its_urls_last_segment(tmp_path: Path) -> None:
-    windows = json.dumps("C:\\data\\t1")
-    names = _js(tmp_path, f"[tableNameOf('s3://b/p/tables/initial/'), tableNameOf({windows})]")
-    assert names == ["initial", "t1"]
+# What the page shows of a merge: the listed tables with their rows' details, the line of facts, and what the empty
+# output fields say.
+SHOWN = """() => ({
+  rows: [...document.querySelectorAll('#merger-tables .tlc-table-list-row')].map((row, i) =>
+    (document.getElementById('merger-tables').value[i].split('/').pop() + ' ' + row.textContent).trim()),
+  facts: document.getElementById('merger-facts').textContent,
+  dataset: document.getElementById('merger-dataset-name').placeholder,
+  name: document.getElementById('merger-table-name').placeholder,
+})"""
+FACTS = "() => document.getElementById('merger-facts').textContent"
+WAITS = "() => document.querySelector('[data-start]').disabled && document.querySelector('[data-start]').title"
+# What the box under the list says of the tables' columns: its line and, when they differ, its grid.
+CHECK = """() => {
+  const box = document.querySelector('#merger-check .merger-compat');
+  const grid = box ? box.querySelector('table') : null;
+  const texts = els => [...els].map(e => e.textContent);
+  return {
+    line: box ? box.firstChild.textContent : '',
+    ok: !!box && box.classList.contains('merger-compat-ok'),
+    columns: grid ? texts(grid.querySelectorAll('thead th')) : [],
+    rows: grid ? [...grid.querySelectorAll('tbody tr')].map(tr => texts(tr.children).join(' ')) : [],
+    lacks: grid ? [...grid.querySelectorAll('td.merger-grid-lacks')].map(td => td.getAttribute('aria-label')) : [],
+  };
+}"""
+GRID = "() => !!document.querySelector('#merger-check table')"
+MATCH = "() => !!document.querySelector('#merger-check .merger-compat-ok')"
+DIFFER = "✗ 1 column not in every table:"
+# The box under the list: its height and the room it keeps (its inline min-height); and the top of the field under
+# it, which the harness, without the Hub's two columns, lays out below it as a narrow card does.
+ROOM = """() => ({
+  height: document.getElementById('merger-check').offsetHeight,
+  kept: document.getElementById('merger-check').style.minHeight,
+  below: document.getElementById('merger-dataset-name').getBoundingClientRect().top,
+})"""
+FACTS_HEIGHT = "() => document.getElementById('merger-facts').offsetHeight"
 
 
-@needs_node
-def test_the_automatic_name_joins_up_to_three_tables(tmp_path: Path) -> None:
-    names = _js(tmp_path, "[2, 3, 4, 5].map(function (n) { return autoName(urls.slice(0, n)); })")
-    assert names == ["a_b_merged", "a_b_c_merged", "a_and_3_more_merged", "a_and_4_more_merged"]
+F = TABLES + "f"
 
 
-@needs_node
-def test_the_name_field_shows_the_name_the_merge_gets(tmp_path: Path) -> None:
-    shown = _js(tmp_path, "[0, 1, 2, 5].map(function (n) { return namePlaceholder(urls.slice(0, n)); })")
-    assert shown == ["(Named from input tables)", "(Named from input tables)", "a_b_merged", "a_and_4_more_merged"]
-    # The run uses the same name: the placeholder follows every change to the list.
-    assert "document.getElementById('merge-table-name').placeholder = namePlaceholder(tables);" in UI
-
-
-@needs_node
-def test_a_move_swaps_with_the_neighbour_and_stops_at_the_ends(tmp_path: Path) -> None:
-    moves = _js(
-        tmp_path, "[[1, -1], [1, 1], [0, -1], [2, 1]].map(function (m) { return moved(['a', 'b', 'c'], m[0], m[1]); })"
-    )
-    assert moves == [["b", "a", "c"], ["a", "c", "b"], ["a", "b", "c"], ["a", "b", "c"]]
-
-
-@needs_node
-def test_tables_with_the_same_columns_in_any_order_match(tmp_path: Path) -> None:
-    answers = [{"columns": ["x", "y", "z"]}, {"columns": ["z", "x", "y"]}, {"columns": ["y", "z", "x"]}]
-    check = _js(tmp_path, f"compareColumns({json.dumps(answers)})")
-    assert check == {"state": "ok", "conflicts": [], "has": [[], [], []], "columns": 3}
-
-
-@needs_node
-def test_the_columns_some_table_lacks_are_tabled_for_every_table(tmp_path: Path) -> None:
-    answers = [
-        {"columns": ["x", "y", "z"]},
-        {"columns": ["x", "y", "z"]},
-        {"columns": ["x", "w", "y"]},
-        {"columns": ["y", "x"]},
+def _tables(monkeypatch: pytest.MonkeyPatch) -> None:
+    tables = [
+        _Table(A, 10),
+        _Table(B, 1),
+        _Table(C, 5, columns=("image",)),
+        _Table(D, kinds={"label": "text"}),
+        _Table(F, 2),
     ]
-    check = _js(tmp_path, f"compareColumns({json.dumps(answers)})")
-    assert check["state"] == "differ"
-    # Only z and w are not in every table; x and y are left out of the grid.
-    assert check["conflicts"] == ["z", "w"]
-    assert check["has"] == [[True, False], [True, False], [False, True], [False, False]]
+    _fake_tlc(monkeypatch, *tables)
 
 
-@needs_node
-def test_when_the_first_table_is_the_odd_one_the_grid_shows_it(tmp_path: Path) -> None:
-    answers = [{"columns": ["image"]}, {"columns": ["image", "brightness"]}, {"columns": ["brightness", "image"]}]
-    check = _js(tmp_path, f"compareColumns({json.dumps(answers)})")
-    assert check["conflicts"] == ["brightness"]
-    assert check["has"] == [[False], [True], [True]]
+def test_the_page_lists_the_tables_shows_what_a_merge_would_make_and_starts_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    _tables(monkeypatch)
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.frame.wait_for_function(WAITS)
+        assert page.start_button()[2] == "Add two or more tables to enable Merge Tables.", "the model's minItems"
+        shown = page.frame.evaluate(SHOWN)
+        assert (shown["rows"], shown["facts"]) == ([], "")
+        assert (shown["dataset"], shown["name"]) == ("(The first table's dataset)", "(Named from the tables)")
+
+        page.set("#merger-tables", [A, B])
+        page.frame.wait_for_function(FACTS)
+        shown = page.frame.evaluate(SHOWN)
+        assert shown["rows"] == ["a", "b"]
+        assert shown["facts"] == "Makes p / d / a_b_merged: 11 rows."
+        assert (shown["dataset"], shown["name"]) == ("d", "a_b_merged")
+        check = page.frame.evaluate(CHECK)
+        assert (check["line"], check["ok"]) == ("✓ Both tables have the same 2 columns", True)
+
+        page.set("#merger-tables", [A, B, C])
+        page.frame.wait_for_function(GRID)
+        refused = "Tables: Choose tables with the same columns. These are not in every table: label (not in table 3)"
+        assert page.start_button() == (True, refused, refused)
+        shown = page.frame.evaluate(SHOWN)
+        assert (shown["facts"], shown["name"]) == ("", "(Named from the tables)")
+        assert page.frame.evaluate(CHECK) == {
+            "line": DIFFER,
+            "ok": False,
+            "columns": ["label"],
+            "rows": ["1 a ✓", "2 b ✓", "3 c –"],
+            "lacks": ["3 c lacks label"],
+        }
+
+        page.set("#merger-tables", [A, B, D])
+        page.frame.wait_for_function("() => document.querySelector('[data-start]').title.includes('kinds')")
+        assert page.start_button()[2] == (
+            "Tables: Choose tables whose columns hold the same kinds of values. These differ: label"
+        )
+        assert page.frame.evaluate(CHECK)["line"] == "", "the line under Merge Tables says it alone"
+
+        page.set("#merger-tables", [B, A, F])
+        page.frame.wait_for_function(FACTS)
+        assert page.frame.evaluate(CHECK)["line"] == "✓ All 3 tables have the same 2 columns"
+        page.set("#merger-tables", [B, A])
+        page.frame.wait_for_function(FACTS)
+        assert page.frame.evaluate(MATCH)
+        assert page.frame.evaluate(SHOWN)["name"] == "b_a_merged"
+
+        page.set("#merger-table-name", "both")
+        page.frame.wait_for_function("() => document.getElementById('merger-facts').textContent.includes('both')")
+        page.frame.click("[data-start]")
+        page.frame.wait_for_function("() => !document.querySelector('[data-start]').disabled")
+        assert page.started() == [
+            {"table_urls": [B, A], "dataset_name": "", "table_name": "both", "title": "both · 2 tables"}
+        ], "the run body is the page's fields and the check's title, nothing else"
+        assert page.errors == []
 
 
-@needs_node
-def test_a_table_that_cannot_be_read_is_named_and_nothing_is_compared(tmp_path: Path) -> None:
-    answers = [{"columns": ["x"]}, {"columns": ["y"]}, {"error": "no such table"}, {"error": "also unreadable"}]
-    check = _js(tmp_path, f"compareColumns({json.dumps(answers)})")
-    assert check == {
-        "state": "unreadable",
-        "index": 2,
-        "error": "no such table",
-    }
+# Whether the grid was ever missing once the browser had drawn, from now on.
+WATCH = """() => {
+  window.gridGone = false;
+  new MutationObserver(() => {
+    if (!document.querySelector('#merger-check table')) window.gridGone = true;
+  }).observe(document.getElementById('merger-check'), { childList: true, subtree: true });
+}"""
 
 
-@needs_node
-def test_the_messages_name_each_table_by_its_position(tmp_path: Path) -> None:
-    messages = _js(
-        tmp_path,
-        "["
-        "compatMessage(compareColumns([{columns: ['x', 'y']}, {columns: ['y', 'x']}, {columns: ['x', 'y']}]),"
-        " urls.slice(0, 3)),"
-        "compatMessage(compareColumns([{columns: ['x', 'y', 'z']}, {columns: ['x', 'y', 'z']},"
-        " {columns: ['x', 'y', 'w', 'v']}, {columns: ['x', 'y']}]), urls.slice(0, 4)),"
-        "compatMessage(compareColumns([{columns: ['x']}, {columns: ['x']}, {error: 'Not found'}]), urls.slice(0, 3)),"
-        "compatMessage({state: 'failed', error: 'TypeError: Failed to fetch'}, urls),"
-        "compatMessage({state: 'checking'}, urls),"
-        "compatMessage({state: 'none'}, urls)"
-        "]",
-    )
-    assert messages == [
-        {"cls": "merger-compat-ok", "text": "✓ Schemas match — 2 columns in all 3 tables"},
-        {
-            "cls": "merger-compat-err",
-            "text": "✗ Schemas don't match — a vertical join needs the same columns in every table. These differ:",
-            "grid": {
-                "columns": ["z", "w", "v"],
-                "rows": [
-                    {"label": "1 a", "has": [True, False, False]},
-                    {"label": "2 b", "has": [True, False, False]},
-                    {"label": "3 c", "has": [False, True, True]},
-                    {"label": "4 d", "has": [False, False, False]},
-                ],
-            },
-        },
-        {"cls": "merger-compat-err", "text": "✗ Table 3 (c) could not be loaded: Not found"},
-        {"cls": "merger-compat-err", "text": "✗ Could not check table compatibility: TypeError: Failed to fetch"},
-        {"cls": "merger-compat-checking", "text": "Checking table compatibility…"},
-        None,
-    ]
+def test_the_grid_stays_while_an_output_field_is_edited_and_keeps_its_room_through_a_list_edit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _tables(monkeypatch)
+    context = {"resourceType": "table", "resourceUrls": [A, C, B]}
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
+        page.frame.wait_for_function(GRID)
+        page.frame.evaluate(WATCH)
+        page.set("#merger-table-name", "both")
+        page.frame.wait_for_function("() => document.querySelector('[data-start]').title.startsWith('Tables')")
+        assert page.checked()[-1]["table_name"] == "both"
+        assert page.frame.evaluate("() => window.gridGone") is False, "the same tables: the grid stays"
+
+        room = page.frame.evaluate(ROOM)
+        page.set("#merger-tables", [A, B])
+        assert page.frame.evaluate(GRID) is False, "other tables: the grid goes before the check answers"
+        asking = page.frame.evaluate(ROOM)
+        assert (asking["height"], asking["below"]) == (room["height"], room["below"]), "its room stays, and the page"
+        page.frame.wait_for_function(MATCH)
+        assert page.frame.evaluate(ROOM)["kept"] == "", "the check answered: the room is the box's own"
+        assert page.errors == []
 
 
-@needs_node
-def test_merge_tables_says_what_it_waits_for(tmp_path: Path) -> None:
-    cases: list[tuple[dict[str, Any], str]] = [
-        ({"merging": True}, "Wait for the merge to finish to enable Merge Tables."),
-        ({"count": 0, "check": "none"}, "Add two or more tables to enable Merge Tables."),
-        ({"count": 1, "check": "none"}, "Add another table to enable Merge Tables."),
-        ({"check": "checking"}, "Wait while the tables' columns are compared to enable Merge Tables."),
-        ({"check": "unreadable", "index": 2}, "Remove table 3, which cannot be read, to enable Merge Tables."),
-        ({"check": "failed"}, "Choose tables whose columns can be compared to enable Merge Tables."),
-        ({"check": "differ"}, "Choose tables with the same columns to enable Merge Tables."),
-        ({"named": False}, "Choose a first table that sits in a project's dataset to enable Merge Tables."),
-        ({}, ""),
-    ]
-    reasons = _js(
-        tmp_path, json.dumps([{**READY, **case} for case, _ in cases]) + ".map(function (s) { return blocker(s); })"
-    )
-    assert reasons == [reason for _, reason in cases]
+def test_a_list_emptied_of_its_tables_keeps_no_room(monkeypatch: pytest.MonkeyPatch) -> None:
+    _tables(monkeypatch)
+    context = {"resourceType": "table", "resourceUrls": [A, C, B]}
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
+        page.frame.wait_for_function(GRID)
+        page.set("#merger-tables", [])
+        room = page.frame.evaluate(ROOM)
+        assert (room["height"], room["kept"]) == (0, ""), "no tables are never checked: room kept would stay"
+        assert page.errors == []
 
 
-@needs_node
-def test_a_stopped_merge_is_not_reported_as_complete(tmp_path: Path) -> None:
-    """PluginJobs calls onDone for "cancelled" too (Bug 19272). Stopped before the join, nothing was written;
-    stopped during it, the table was, and the result says so."""
-    table = "s3://b/projects/p/datasets/d/tables/a_b_merged"
-    metrics = [{"label": "inputs", "value": 2}]
-    jobs = [
-        {
-            "status": "completed",
-            "run_url": table,
-            "metrics": metrics,
-            "progress": {"label": "Merged 2 tables into 'a_b_merged'."},
-        },
-        {"status": "completed", "run_url": table},
-        {"status": "cancelled", "run_url": None, "progress": {"label": ""}},
-        {"status": "cancelled", "run_url": None, "progress": {"label": "Merging tables"}},
-        {
-            "status": "cancelled",
-            "run_url": table,
-            "metrics": metrics,
-            "progress": {"label": "Merged 2 tables into 'a_b_merged'."},
-        },
-    ]
-    results = _js(
-        tmp_path,
-        json.dumps(jobs) + ".map(function (job) { return resultOfJob(job, {project: 'p', dataset: 'd'}); })",
-    )
-    written = {"success": True, "table_url": table, "project_name": "p", "dataset_name": "d"}
-    assert results == [
-        {**written, "details": {"inputs": 2}, "message": "Merged 2 tables into 'a_b_merged'."},
-        {**written, "details": {}, "message": "Merge complete."},
-        {"success": False, "message": "Merge cancelled."},
-        {"success": False, "message": "Merge cancelled."},
-        {
-            **written,
-            "details": {"inputs": 2},
-            "message": "The merge finished before it could be stopped: 'a_b_merged' was written.",
-        },
-    ]
+def test_the_facts_line_keeps_its_room_while_a_long_name_is_typed(monkeypatch: pytest.MonkeyPatch) -> None:
+    _tables(monkeypatch)
+    context = {"resourceType": "table", "resourceUrls": [A, B]}
+    name = "a_rather_long_name_for_a_merged_table_2026"
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
+        page.frame.wait_for_function(FACTS)
+        one_line = page.frame.evaluate(FACTS_HEIGHT)
+        page.set("#merger-table-name", name)
+        page.frame.wait_for_function(f"() => document.getElementById('merger-facts').textContent.includes('{name}')")
+        wrapped = page.frame.evaluate(FACTS_HEIGHT)
+        assert wrapped > one_line, "the name wraps the line in the harness's 300px frame"
+        page.set("#merger-table-name", name + "s")
+        assert page.frame.evaluate(FACTS) == ""
+        assert page.frame.evaluate(FACTS_HEIGHT) == wrapped, "while the check is asked"
+        page.frame.wait_for_function(f"() => document.getElementById('merger-facts').textContent.includes('{name}s')")
+        assert page.errors == []
 
 
-def test_the_result_box_follows_the_jobs_status() -> None:
-    assert "showResult(resultOfJob(job, { project: proj, dataset: ds }));" in UI
+def test_the_grid_shows_every_column_that_differs(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_tlc(monkeypatch, _Table(A, columns=tuple("abcdefgh")), _Table(B, columns=("a",)))
+    context = {"resourceType": "table", "resourceUrls": [A, B]}
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
+        page.frame.wait_for_function(GRID)
+        check = page.frame.evaluate(CHECK)
+        assert check["columns"] == list("bcdefgh")
+        assert check["rows"] == ["1 a " + " ".join("✓" * 7), "2 b " + " ".join("–" * 7)]
+        assert page.start_button()[2].endswith("f (not in table 2), and 2 more"), "the sentence names five"
+        assert page.errors == []
 
 
-def test_the_page_runs_the_list_in_its_order() -> None:
-    assert "merge-table-a" not in UI and "merge-table-b" not in UI
-    assert "table_urls: tables.slice()," in UI
-    assert "document.getElementById('merge-table-name').value.trim() || autoName(tables);" in UI
+def test_a_table_that_cant_be_opened_says_so_in_its_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    _tables(monkeypatch)
+    context = {"resourceType": "table", "resourceUrls": [A, E, B]}
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness, context=context) as page:
+        page.frame.wait_for_function("() => document.querySelector('[data-start]').title.includes('opened')")
+        assert page.frame.evaluate(SHOWN)["rows"] == ["a", "e can't be opened", "b"]
+        assert page.frame.evaluate(CHECK)["line"] == ""
+
+        page.set("#merger-tables", [E, A, B])
+        assert page.frame.evaluate(SHOWN)["rows"] == ["e", "a", "b"], "an edit drops what the check found"
+        page.frame.wait_for_function("() => document.querySelector('[data-start]').title.includes('opened')")
+        assert page.frame.evaluate(SHOWN)["rows"] == ["e can't be opened", "a", "b"], "the mark follows its table"
+
+        page.set("#merger-table-name", "both")
+        page.frame.wait_for_function("() => document.querySelector('[data-start]').title.includes('opened')")
+        assert page.frame.evaluate(SHOWN)["rows"] == ["e can't be opened", "a", "b"], "once, the check answering again"
+        assert page.errors == []
 
 
-def test_browse_tables_marks_the_listed_tables_added() -> None:
-    assert "addField.tagged = tables.map(function(url) { return { url: url, label: 'Added' }; });" in UI
-
-
-def test_the_actions_menu_offers_merge_for_2_to_10_tables() -> None:
-    manifest = tomllib.loads((PACKAGE / "plugin.toml").read_text(encoding="utf-8"))
-    assert manifest["ui"]["input_types"] == ["table"] * 10
-    assert manifest["ui"]["min_input_count"] == 2
-    assert manifest["description"] == "Combine two or more tables into one by stacking their rows."
-    assert manifest["ui"]["quick_action_description"] == "Stack the rows of two or more tables into one"
+def test_a_table_the_list_marks_not_found_is_not_marked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The list says "Not found" in the row of a table it doesn't find, whether it finds that before or after the
+    check answered; Merge's "can't be opened" stays for a table only the check could not open."""
+    _tables(monkeypatch)
+    with PluginHarness.from_manifest(PLUGIN_DIR) as harness, open_page(harness) as page:
+        page.set("#merger-tables", [A, E, B], answered=True)
+        assert page.frame.evaluate(SHOWN)["rows"] == ["a", "e can't be opened", "b"]
+        page.frame.evaluate(
+            """url => { const list = document.getElementById('merger-tables');
+              Object.defineProperty(list, 'missing', {configurable: true, get: () => [url]});
+              list.dispatchEvent(new Event('change', {bubbles: true})); }""",
+            E,
+        )
+        assert page.frame.evaluate(SHOWN)["rows"] == ["a", "e", "b"], "found missing after the check answered"
+        page.frame.evaluate("() => { delete document.getElementById('merger-tables').missing; }")
+        page.set("#merger-tables", [A, GONE_TABLE, B], answered=True)
+        assert page.frame.evaluate(SHOWN)["rows"] == ["a", "table", "b"], "found missing before"
+        assert page.errors == []

@@ -1,0 +1,145 @@
+{
+  "tools": [
+    {
+      "name": "export_table",
+      "title": "Export a table",
+      "description": "Export a 3LC table to files other tools read.\n\nFormats: csv and xlsx (Excel) write the table's columns, one line per row, lists and other complex values as JSON and URL aliases expanded to absolute paths; coco writes a COCO annotations JSON file, the images staying where they are; yolo writes a YOLO dataset folder (dataset.yaml, images/<split>, labels/<split>), and the train and val tables of one dataset go into the same folder, each by its split. coco and yolo need a table with one annotation column (boxes, segmentation or keypoints); yolo also an image column and class names. A csv or xlsx export to a bucket is written on the machine the export runs on, then uploaded. A file or split that exists is replaced. A field another format uses is ignored. The job reports where it wrote as `path`, and what as `exported`.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "table_url": {
+            "description": "The table to export",
+            "minLength": 1,
+            "type": "string"
+          },
+          "format": {
+            "description": "What to write; see the formats above",
+            "enum": [
+              "yolo",
+              "coco",
+              "csv",
+              "xlsx"
+            ],
+            "type": "string"
+          },
+          "output_path": {
+            "default": "",
+            "description": "Where to write: an absolute path on the machine the export runs on, or a bucket URL. For csv, xlsx and coco a file ending in .csv, .xlsx or .json, or a folder to write export.csv, export.xlsx or annotations.json in; for yolo a folder whose name has no dot",
+            "start_only": "Choose a folder or a file to write the export to",
+            "type": "string"
+          },
+          "columns": {
+            "description": "The columns to write, in this order; empty: every column, embeddings included. Only when format is csv or xlsx.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "when": {
+              "format": [
+                "csv",
+                "xlsx"
+              ]
+            }
+          },
+          "separator": {
+            "default": ",",
+            "description": "What separates the columns; tab: a tab. Only when format is csv.",
+            "enum": [
+              ",",
+              ";",
+              "tab"
+            ],
+            "type": "string",
+            "when": {
+              "format": [
+                "csv"
+              ]
+            }
+          },
+          "split": {
+            "default": "train",
+            "description": "The split the table is; its images and labels go under images/<split> and labels/<split>. Only when format is yolo.",
+            "enum": [
+              "train",
+              "val",
+              "test"
+            ],
+            "type": "string",
+            "when": {
+              "format": [
+                "yolo"
+              ]
+            }
+          },
+          "image_strategy": {
+            "default": "copy",
+            "description": "ignore writes the labels only; copy copies the images beside them; symlink links them (not on Windows). Only when format is yolo.",
+            "enum": [
+              "ignore",
+              "copy",
+              "symlink"
+            ],
+            "type": "string",
+            "when": {
+              "format": [
+                "yolo"
+              ]
+            }
+          },
+          "weight_threshold": {
+            "default": 0.0,
+            "description": "Rows whose sample weight is below this are left out; 0 keeps every row",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "table_url",
+          "format",
+          "output_path"
+        ],
+        "type": "object"
+      },
+      "operation": {
+        "kind": "job"
+      },
+      "jobOutputs": {
+        "path": {
+          "description": "The file written; for yolo, the dataset's folder",
+          "type": "string"
+        },
+        "exported": {
+          "description": "What an export wrote; where is the job's `path`.",
+          "properties": {
+            "format": {
+              "description": "The format written",
+              "enum": [
+                "yolo",
+                "coco",
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            },
+            "rows": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "csv, xlsx: the rows written"
+            }
+          },
+          "required": [
+            "format"
+          ],
+          "type": "object"
+        }
+      }
+    }
+  ]
+}

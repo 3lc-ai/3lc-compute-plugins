@@ -1,16 +1,13 @@
 # Copyright 2026 3LC Inc.
 # SPDX-License-Identifier: Apache-2.0
-"""The name an export suggests for its output, from the table's project, dataset and name (PBI 19097).
-
-``/columns`` sends it as ``suggested_stem``; the page adds the format's extension, or ``-yolo`` for a YOLO
-folder. It is built here, without ``tlc``, so the rule is testable where CI has no credentials.
-"""
+"""The name an export suggests for its output, before the format's extension, from the table's project, dataset and
+name. The check sends it, with the extension, as the ``suggested name`` the output chooser starts with."""
 
 from __future__ import annotations
 
 import pytest
 
-from tlc_plugin_exporter import suggested_stem
+from tlc_plugin_exporter.export import suggested_stem
 
 
 @pytest.mark.parametrize(

@@ -23,7 +23,7 @@ One `pyproject.toml` declares **all** plugins:
   the host venv.
 - **per-plugin extras** (`[importer]`/`[exporter]`/`[merger]`/`[splitter]`/`[table_statistics]`/
   `[image_metrics]`) = each plugin's deps, installed ONLY into that plugin's provisioned
-  venv. `merger` is intentionally empty (SDK floor suffices).
+  venv. `merger` has no deps of its own: its extra only asks for the SDK its request model needs.
 - **`[project.entry-points."tlc_compute.plugins"]`** = one entry per plugin, supporting the optional
   installed-package discovery path. The primary path is a **folder Source** pointed at `src/`: the
   host reads each bundled `plugin.toml` without importing and provisions a venv installing the
@@ -55,7 +55,7 @@ additive-only — see its README → Status).
 
 ## Dev setup
 
-The POC lockfile resolves the staged 3lc core and SDK 0.7 from the private staging index (the explicit `staging` index
+The POC lockfile resolves the staged 3lc core and SDK 0.9 from the private staging index (the explicit `staging` index
 in pyproject.toml); other dependencies use PyPI. Set `UV_INDEX_STAGING_USERNAME` /
 `UV_INDEX_STAGING_PASSWORD` as shown in README.md. For local SDK development,
 use an uncommitted editable overlay. Do not commit path sources or credentials.

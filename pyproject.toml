@@ -10,7 +10,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "3lc-compute-plugins"
-version = "0.2.5"
+version = "0.3.0"
 description = "Open, first-party plugins for the 3LC compute service."
 readme = "README-wheel.md"
 requires-python = ">=3.11"
@@ -25,7 +25,7 @@ classifiers = ["License :: OSI Approved :: Apache Software License"]
 # (scripts/release_floors.py).
 dependencies = [
     "3lc>=3.5.0.dev0,<4.0.0",
-    "3lc-compute-plugin-sdk>=0.7.0.dev0,<0.9.0",
+    "3lc-compute-plugin-sdk>=0.9.0.dev0,<0.10.0",
 ]
 
 # Per-plugin extras — installed ONLY into that plugin's provisioned venv. Provisioning opts into
@@ -37,15 +37,22 @@ importer = [
     "pyyaml",
     "numpy",
     "pillow",
+    # `RunRequest` and `ctx.request` (what an import runs with), `ctx.output` (the tables it reports): SDK 0.9.
+    "3lc-compute-plugin-sdk>=0.9.0.dev0",
 ]
 exporter = [
     "openpyxl>=3.1",
+    # `RunRequest` and `ctx.request` (what an export runs with), `ctx.output` (what it reports): SDK 0.9.
+    "3lc-compute-plugin-sdk>=0.9.0.dev0",
 ]
-merger = []             # no deps beyond the SDK floor; venv-isolated for consistency
+merger = [
+    # `RunRequest` and `ctx.request` (what a merge runs with), `ctx.output` (the table it reports): SDK 0.9.
+    "3lc-compute-plugin-sdk>=0.9.0.dev0",
+]
 splitter = [
     "numpy",
-    # `ctx.output` (the summary a split reports); Split needs a Compute Service 1.3, which runs SDK 0.8.
-    "3lc-compute-plugin-sdk>=0.8.0.dev0",
+    # `RunRequest` and `ctx.request` (what a split runs with), `ctx.output` (the tables it reports): SDK 0.9.
+    "3lc-compute-plugin-sdk>=0.9.0.dev0",
 ]
 table_statistics = [
     "pyarrow",
@@ -54,6 +61,8 @@ table_statistics = [
 image_metrics = [
     "numpy",
     "pillow",
+    # `RunRequest` and `ctx.request` (what a measurement runs with), `ctx.output` (the tables it reports): SDK 0.9.
+    "3lc-compute-plugin-sdk>=0.9.0.dev0",
 ]
 
 # Every plugin advertises itself here; the host iterates this group to discover them all.
@@ -83,7 +92,7 @@ packages = [
     "src/tlc_plugin_image_metrics",
 ]
 
-# Unreleased 3LC builds (the staged 3lc core and SDK 0.7) resolve from the staging index;
+# Unreleased 3LC builds (the staged 3lc core and SDK 0.9) resolve from the staging index;
 # everything else from public PyPI. The index is `explicit`, so only the dists routed to it in [tool.uv.sources] come from
 # there. Credentials: UV_INDEX_STAGING_USERNAME / UV_INDEX_STAGING_PASSWORD (see README.md).
 # Drop a dist's source line once the version it needs is released on PyPI, and relock: a release
@@ -96,7 +105,7 @@ url = "https://pypi.3lc.ai/repositories/prereleases/"
 explicit = true
 
 [tool.uv.sources]
-# The staged 3lc core and SDK 0.7 are not on PyPI yet.
+# The staged 3lc core and SDK 0.9 are not on PyPI yet.
 "3lc" = { index = "staging" }
 3lc-compute-plugin-sdk = { index = "staging" }
 

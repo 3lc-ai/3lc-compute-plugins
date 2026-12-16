@@ -9,7 +9,7 @@ pyproject.toml         # the one distribution (SDK floor + per-plugin extras + e
 src/
   tlc_plugin_importer/          # import CSV/Excel/COCO/YOLO/…   ([importer] extra)
   tlc_plugin_exporter/          # export CSV/XLSX/YOLO/COCO/…    ([exporter] extra)
-  tlc_plugin_merger/            # merge two tables               ([merger] extra, empty)
+  tlc_plugin_merger/            # merge two or more tables       ([merger] extra)
   tlc_plugin_splitter/          # train/val/test splits          ([splitter] extra)
   tlc_plugin_table_statistics/  # per-column stats + thumbnails  ([table_statistics] extra)
   tlc_plugin_image_metrics/     # image-quality metric columns   ([image_metrics] extra)
@@ -73,7 +73,7 @@ uv sync --extra importer     # one plugin's deps (exactly what the host provisio
 uv run ruff check .
 ```
 
-The lockfile selects tested staged 3lc core and SDK 0.7 snapshots from the private staging index
+The lockfile selects tested staged 3lc core and SDK 0.9 snapshots from the private staging index
 (`pypi.3lc.ai/repositories/prereleases`), declared as the explicit `staging` index in
 `pyproject.toml`; everything else comes from PyPI. uv reads the index credentials from
 `UV_INDEX_STAGING_USERNAME` / `UV_INDEX_STAGING_PASSWORD`; nothing else needs setting and no
@@ -100,8 +100,8 @@ three-part version.
 
 Public PyPI publication uses a matching `vX.Y.Z` tag and verifies distribution/manifest agreement.
 In source, the distribution requires the 3lc and SDK lines it builds against
-(`3lc>=3.5.0.dev0`, `3lc-compute-plugin-sdk>=0.7.0.dev0`). On a `vX.Y.Z` tag the release job writes
-the release floors (`>=3.5.0`, `>=0.7.0`, by `scripts/release_floors.py`) and refuses to publish
+(`3lc>=3.5.0.dev0`, `3lc-compute-plugin-sdk>=0.9.0.dev0`). On a `vX.Y.Z` tag the release job writes
+the release floors (`>=3.5.0`, `>=0.9.0`, by `scripts/release_floors.py`) and refuses to publish
 until those versions are released on PyPI, so release 3lc and the SDK first and push the tag only
 once their PyPI uploads have finished. Right after an upload PyPI can still answer 404 from its
 cache; rerun the job then. Before tagging, drop the staging sources for 3lc and the SDK from
@@ -137,8 +137,8 @@ to self-document.
 
 ## Status
 
-This dist tracks the SDK's `0.5` contract line (see the `3lc-compute-plugin-sdk` README →
-Status): within 0.x the contract still evolves, mostly additively.
+This dist tracks the SDK's `0.9` contract line, the one Compute Service 1.4 implements (see the
+`3lc-compute-plugin-sdk` README → Status): within 0.x the contract still evolves, mostly additively.
 
 The two proprietary insights plugins (`run-insights`, `table-insights`) live in a separate,
 private `3lc-compute-plugin-insights` repo and are not part of this collection.
