@@ -6,29 +6,12 @@
 .exporter-options-label {
   font-size: 12px; font-weight: 600; color: var(--text-secondary, #6b7280); letter-spacing: 0.3px;
 }
-/* Border-box, so the height it keeps while another table's columns are listed is the height it had. */
-.exporter-col-list { box-sizing: border-box; max-height: 300px; overflow-y: auto; border: 1px solid var(--border);
-  border-radius: var(--radius-sm); padding: 8px 12px; margin-top: 6px; }
-.exporter-col-item { display: flex; align-items: center; gap: 8px; padding: 4px 0;
-  font-size: 12px; border-bottom: 1px solid var(--border-light, rgba(0,0,0,0.05)); }
-.exporter-col-item:last-child { border-bottom: none; }
-.exporter-col-item label { flex: 1; cursor: pointer; }
-.exporter-col-note { font-size: 12px; color: var(--text-muted); padding: 8px 0; }
-.exporter-col-type { font-size: 9px; font-weight: 600; padding: 1px 6px; border-radius: 3px;
-  text-transform: uppercase; letter-spacing: 0.3px; background: var(--bg-secondary, #f3f4f6);
-  color: var(--text-muted); white-space: nowrap; }
-.exporter-col-type.exporter-type-image { background: var(--badge-blue-bg, #dbeafe); color: var(--badge-blue-text, #1d4ed8); }
-.exporter-col-type.exporter-type-bbox { background: var(--badge-yellow-bg, #fef3c7); color: var(--badge-yellow-text, #92400e); }
-.exporter-col-type.exporter-type-segmentation { background: var(--badge-purple-bg, #ede9fe); color: var(--badge-purple-text, #6d28d9); }
-.exporter-col-type.exporter-type-number { background: var(--badge-green-bg, #d1fae5); color: var(--badge-green-text, #065f46); }
-.exporter-col-type.exporter-type-embedding { background: var(--badge-pink-bg, #fce7f3); color: var(--badge-pink-text, #9d174d); }
-.exporter-col-actions { display: flex; gap: 8px; margin-top: 6px; }
-.exporter-col-actions button { font-size: 11px; padding: 3px 10px; background: transparent;
-  border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;
-  color: var(--text-muted); font-weight: 500; }
-.exporter-col-actions button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.exporter-col-actions button:disabled { opacity: .5; cursor: not-allowed; }
-.exporter-col-count { font-size: 11px; color: var(--text-muted); margin-left: auto; }
+/* A column's kind beside its name, in the list of columns the runtime draws. */
+#exporter-columns-group .tlc-check-list-kind[data-kind="image"] { background: var(--badge-blue-bg, #dbeafe); color: var(--badge-blue-text, #1d4ed8); }
+#exporter-columns-group .tlc-check-list-kind[data-kind="bbox"] { background: var(--badge-yellow-bg, #fef3c7); color: var(--badge-yellow-text, #92400e); }
+#exporter-columns-group .tlc-check-list-kind[data-kind="segmentation"] { background: var(--badge-purple-bg, #ede9fe); color: var(--badge-purple-text, #6d28d9); }
+#exporter-columns-group .tlc-check-list-kind[data-kind="number"] { background: var(--badge-green-bg, #d1fae5); color: var(--badge-green-text, #065f46); }
+#exporter-columns-group .tlc-check-list-kind[data-kind="embedding"] { background: var(--badge-pink-bg, #fce7f3); color: var(--badge-pink-text, #9d174d); }
 .exporter-why { margin-top: 6px; line-height: 1.5; }
 /* The destination and the columns side by side on wide screens. */
 #exporter-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 32px; }
@@ -100,16 +83,11 @@
 
         <div class="form-group" id="exporter-columns-group" data-modes="csv xlsx">
           <label class="form-label" for="exporter-columns">Columns</label>
-          <!-- The ticked columns, one per line, and the table they were ticked for; the list below is how a person
-               sees and ticks them. -->
-          <textarea hidden id="exporter-columns" name="columns"></textarea>
-          <input type="text" hidden id="exporter-columns-for">
-          <div class="exporter-col-actions">
-            <button type="button" id="exporter-select-all" disabled>Select all</button>
-            <button type="button" id="exporter-deselect-all" disabled>Deselect all</button>
-            <span class="exporter-col-count" id="exporter-col-count"></span>
-          </div>
-          <div class="exporter-col-list" id="exporter-col-list"></div>
+          <!-- The ticked columns, one per line: the runtime draws the table's columns, as the check lists them, to
+               tick. -->
+          <textarea hidden id="exporter-columns" name="columns" data-check-list="table columns"
+                    data-check-list-for="table_url" data-check-list-item="column"
+                    placeholder="Choose a table to list its columns."></textarea>
         </div>
 
         <div id="exporter-options">
@@ -172,21 +150,13 @@
   function byId(id) { return document.getElementById(id); }
   function each(list, fn) { Array.prototype.forEach.call(list, fn); }
 
-  var tableField = byId('exporter-table-url');
   var formats = byId('exporter-formats').querySelectorAll('input[name="format"]');
   var outputField = byId('exporter-output-path');
-  var columnsField = byId('exporter-columns');
-  var columnsFor = byId('exporter-columns-for');
-  var box = byId('exporter-col-list');
   var writesLine = byId('exporter-writes');
 
-  // What the check last said (null while it is asked), the name it suggests for the output, and the columns it
-  // listed, in the table's order, with their types and the table they are of.
-  var verdict = null;
+  // The name the check suggests for the output.
   var suggested = '';
-  var listed = null;
 
-  function tableNow() { return String(tableField.value || '').trim(); }
   function chosen() { return byId('exporter-formats').querySelector('input:checked'); }
   function extension() { var format = chosen(); return format ? format.getAttribute('data-extension') : ''; }
 
@@ -201,138 +171,13 @@
     });
   }
 
-  // ── The columns: the ticks in one field, drawn as a list of the table's columns ──
-  function ticked() { return columnsField.value.split('\n').filter(Boolean); }
-
-  // Tick `names` for the table in the field.
-  function choose(names) {
-    columnsFor.value = tableNow();
-    API.state.set('columns', names);
-  }
-
-  function listedNames(keep) {
-    return listed.names.filter(function(name) { return !keep || keep(name); });
-  }
-
-  // Why the table's columns are not listed yet, as what to do to enable `action`; '' once they are.
-  function columnsWhy(action) {
-    if (!tableNow()) return 'Choose a table to enable ' + action + '.';
-    if (!listed || listed.url !== tableNow()) {
-      return verdict === null
-        ? 'Wait while the table\'s columns are listed to enable ' + action + '.'
-        : 'Choose a table whose columns can be listed to enable ' + action + '.';
-    }
-    return '';
-  }
-
-  // The ticks the start waits for, as the field's own validity: while the columns of a new table are listed, and
-  // when none is ticked. Nothing on a refusal, whose sentence speaks for itself.
-  function columnsValidity() {
-    var why = '';
-    if (!columnsField.disabled && tableNow()) {
-      if (columnsFor.value !== tableNow()) {
-        if (verdict === null) why = 'Wait while the table\'s columns are listed to enable Export.';
-      } else if (!ticked().length) {
-        why = 'Tick at least one column to enable Export.';
-      }
-    }
-    columnsField.setCustomValidity(why);
-  }
-
-  function note(text) {
-    box.textContent = '';
-    var line = box.appendChild(document.createElement('div'));
-    line.className = 'exporter-col-note';
-    line.textContent = text;
-    drawnKey = '';
-  }
-
-  // The list as the check listed it, rebuilt only when that changes, so a tick keeps its scroll and focus.
-  var drawnKey = '';
-  function drawList() {
-    var key = JSON.stringify(listed);
-    if (key === drawnKey) return;
-    box.textContent = '';
-    listedNames().forEach(function(name, i) {
-      var type = listed.types[name];
-      var item = box.appendChild(document.createElement('div'));
-      item.className = 'exporter-col-item';
-      var tick = item.appendChild(document.createElement('input'));
-      tick.type = 'checkbox';
-      tick.id = 'exporter-col-' + i;
-      tick.className = 'exporter-col';
-      tick.value = name;
-      tick.setAttribute('autocomplete', 'off');
-      var label = item.appendChild(document.createElement('label'));
-      label.htmlFor = tick.id;
-      label.textContent = name;
-      var badge = item.appendChild(document.createElement('span'));
-      badge.className = 'exporter-col-type exporter-type-' + type;
-      badge.textContent = type;
-    });
-    if (!listedNames().length) note('No columns found.');
-    drawnKey = key;
-  }
-
-  function drawColumns() {
-    var table = tableNow(), names = ticked();
-    if (listed && listed.url === table) {
-      // Ticks of another table start over: every column but the embeddings, as the page always ticked.
-      if (columnsFor.value !== table) {
-        choose(listedNames(function(name) { return listed.types[name] !== 'embedding'; }));
-        return;
-      }
-      var known = names.filter(function(name) { return listed.names.indexOf(name) >= 0; });
-      if (known.length < names.length) { choose(known); return; }
-      drawList();
-      box.style.minHeight = '';
-    } else if (!table) {
-      box.style.minHeight = '';
-      note('Enter a table URL to load columns…');
-    } else {
-      // Another table: the box keeps the height of the list before until its columns are listed. A refusal that
-      // lists none says why on the line under Export.
-      if (drawnKey) box.style.minHeight = box.offsetHeight + 'px';
-      note(verdict === null ? 'Loading columns…' : '');
-    }
-    each(box.querySelectorAll('.exporter-col'), function(tick) { tick.checked = names.indexOf(tick.value) >= 0; });
-    var all = box.querySelectorAll('.exporter-col').length;
-    byId('exporter-col-count').textContent = all ? names.length + ' / ' + all + ' columns selected' : '';
-    gate('exporter-select-all', columnsWhy('Select all') ||
-      (names.length === all ? 'Nothing to select: every column is already ticked.' : ''));
-    gate('exporter-deselect-all', columnsWhy('Deselect all') ||
-      (!names.length ? 'Nothing to deselect: no column is ticked.' : ''));
-  }
-
-  function gate(id, reason) {
-    var button = byId(id);
-    button.disabled = !!reason;
-    button.title = reason;
-  }
-
-  byId('exporter-select-all').addEventListener('click', function() { choose(listedNames()); });
-  byId('exporter-deselect-all').addEventListener('click', function() { choose([]); });
-
-  // ── Every edit, before the runtime's own listeners read the form ──
+  // A format chosen, before the runtime's own listeners read the form.
   function follow(event) {
-    var target = event && event.target;
-    if (target && target.classList && target.classList.contains('exporter-col')) {
-      var ticks = [];
-      each(box.querySelectorAll('.exporter-col'), function(tick) { if (tick.checked) ticks.push(tick.value); });
-      columnsField.value = ticks.join('\n');
-    }
+    var target = event.target;
     if (target && target.name === 'format' && target.checked) renameOutput(target);
-    // The ticks belong to the table they were ticked for: another table's are not sent with this one, and a table
-    // chosen again starts over.
-    if (columnsFor.value !== tableNow()) {
-      columnsField.value = '';
-      columnsFor.value = '';
-    }
-    drawColumns();
-    columnsValidity();
   }
 
-  // ── What the check found: the table's columns, the name the output chooser suggests, what is written ──
+  // ── What the check found: the name the output chooser suggests, what is written ──
 
   function drawWrites(heard, facts) {
     var target = heard && heard.ok ? String(facts.writes || '') : '';
@@ -344,20 +189,8 @@
   }
 
   function draw(heard) {
-    verdict = heard;
-    var facts = (heard && heard.facts) || {}, drawn = (heard && heard.page) || {};
-    if (heard) suggested = drawn['suggested name'] || '';
-    var columns = drawn['table columns'];
-    if (columns) {
-      listed = {url: tableNow(), names: [], types: {}};
-      columns.forEach(function(pair) {
-        listed.names.push(pair[0]);
-        listed.types[pair[0]] = pair[1];
-      });
-    }
-    drawColumns();
-    drawWrites(heard, facts);
-    columnsValidity();
+    if (heard) suggested = (heard.page || {})['suggested name'] || '';
+    drawWrites(heard, (heard && heard.facts) || {});
   }
 
   // ── The output chooser (the SDK's, around the field marked data-source): a folder for YOLO, else a file with the
@@ -369,14 +202,8 @@
   };
 
   // ── Init ───────────────────────────────────────────────
-  // Before the runtime's own listeners, which read the form on the same events.
-  document.addEventListener('input', follow, true);
   document.addEventListener('change', follow, true);
-  API.lifecycle.onDispose(function() {
-    document.removeEventListener('input', follow, true);
-    document.removeEventListener('change', follow, true);
-  });
-  follow();
+  API.lifecycle.onDispose(function() { document.removeEventListener('change', follow, true); });
   API.state.check(draw);
 })();
 </script>

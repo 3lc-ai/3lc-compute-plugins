@@ -73,6 +73,23 @@ def _text(page: PluginPage, selector: str) -> list[str]:
     return [line for line in str(page.frame.inner_text(selector)).split("\n") if line]
 
 
+# The splits group: its label, the list of splits to tick the runtime draws, and the lines under it.
+SPLITS = ".form-group:has(> #importer-splits)"
+LISTED = ".tlc-check-list-item"
+
+
+def _tick(split: str) -> str:
+    return f'{LISTED} input[value="{split}"]'
+
+
+def _splits(page: PluginPage) -> list[str]:
+    """The splits listed to tick, as a person sees them."""
+    shown: list[str] = page.frame.eval_on_selector_all(
+        LISTED, "rows => rows.filter(row => row.offsetParent).map(row => row.textContent)"
+    )
+    return shown
+
+
 def _import(page: PluginPage) -> dict[str, Any]:
     """Press Import and return the body of the one job it starts."""
     _why(page, "")
@@ -134,15 +151,18 @@ def test_yolo_lists_the_yamls_splits_and_starts_one_job_for_those_ticked(page: P
     yaml = yolo_dataset(data, splits=("train", "val", "test"))
     _choose(page, "yolo")
     _why(page, "Fill in Dataset YAML to enable Import.")
-    assert _text(page, "#importer-splits-help") == ["Enter a YAML path above to auto-detect splits."]
+    assert _text(page, SPLITS) == ["Splits to Import", "Enter a YAML path above to auto-detect splits."]
     page.set("#importer-dataset-yaml", str(yaml))
-    assert _text(page, "#importer-splits-help") == ["Reading the YAML…"]
-    page.frame.wait_for_selector(".importer-split")
-    assert _text(page, ".form-group:has(> #importer-splits)") == [
+    assert _text(page, SPLITS) == ["Splits to Import", "Loading splits…"]
+    page.frame.wait_for_selector(LISTED)
+    assert _text(page, SPLITS) == [
         "Splits to Import",
-        "Train",
-        "Val",
-        "Test",
+        "Select all",
+        "Deselect all",
+        "3 / 3 splits selected",
+        "train",
+        "val",
+        "test",
         "Each checked split will be imported as a separate dataset.",
         "Detected: 2 classes — cat, dog",
     ]
@@ -153,7 +173,7 @@ def test_yolo_lists_the_yamls_splits_and_starts_one_job_for_those_ticked(page: P
     assert page.frame.input_value("#importer-alias-folder") == str(data)
     _why(page, "Fill in Project Name to enable Import.")
     page.set("#importer-project", "Pets")
-    page.frame.uncheck('.importer-split[value="test"]')
+    page.frame.uncheck(_tick("test"))
     page.frame.wait_for_function(
         "() => document.getElementById('importer-makes').textContent === 'Makes the datasets pets_train, pets_val.'"
     )
@@ -174,7 +194,7 @@ def test_yolo_waits_for_a_yaml_it_can_read_and_a_ticked_split(page: PluginPage, 
         "or set Run on to the node that holds it, to enable Import.",
     )
     assert page.start_button()[0]
-    assert _text(page, ".form-group:has(> #importer-splits)") == [
+    assert _text(page, SPLITS) == [
         "Splits to Import",
         "The splits are read where the import runs: every split is imported.",
     ]
@@ -186,14 +206,14 @@ def test_yolo_waits_for_a_yaml_it_can_read_and_a_ticked_split(page: PluginPage, 
         "Dataset YAML: The file can't be read as a YOLO dataset YAML: expected ',' or ']', but got '<stream end>' "
         "on line 1; correct it, or choose another YAML file",
     )
-    assert _text(page, "#importer-splits-boxes") == []
+    assert _splits(page) == []
     page.set("#importer-dataset-yaml", str(yaml))
-    page.frame.wait_for_selector(".importer-split")
-    page.frame.uncheck('.importer-split[value="train"]')
-    page.frame.uncheck('.importer-split[value="val"]')
+    page.frame.wait_for_selector(LISTED)
+    page.frame.uncheck(_tick("train"))
+    page.frame.uncheck(_tick("val"))
     _why(page, "Tick at least one split to enable Import.")
     assert page.start_button()[0]
-    page.frame.check('.importer-split[value="val"]')
+    page.frame.check(_tick("val"))
     assert _import(page) == _body(
         "yolo", dataset_yaml=str(yaml), splits="val", title="pets · YOLO · val", **_alias(data)
     )
@@ -205,11 +225,14 @@ def test_coco_lists_a_folders_splits_and_starts_one_job(page: PluginPage, data: 
     assert page.frame.is_visible("#importer-image-folder")
     page.set("#importer-image-folder", str(data / "elsewhere"))
     page.set("#importer-annotations-file", str(annotations))
-    page.frame.wait_for_selector(".importer-split")
-    assert _text(page, ".form-group:has(> #importer-splits)") == [
+    page.frame.wait_for_selector(LISTED)
+    assert _text(page, SPLITS) == [
         "Splits to Import",
-        "Train",
-        "Val",
+        "Select all",
+        "Deselect all",
+        "2 / 2 splits selected",
+        "train",
+        "val",
         "Each checked split will be imported as a separate dataset.",
         "instances_train2017.json → images/train2017",
         "instances_val2017.json → images/val2017",
@@ -241,7 +264,7 @@ def test_coco_takes_one_file_with_the_images_folder_found_beside_it(page: Plugin
     )
     assert page.frame.get_attribute("#importer-image-folder", "placeholder") == str(images)
     assert page.frame.is_visible("#importer-image-folder")
-    assert _text(page, "#importer-splits-boxes") == []
+    assert _splits(page) == []
     page.set("#importer-project", "Pets")
     # One file's alias covers its images.
     assert _import(page) == _body(
@@ -255,16 +278,16 @@ def test_coco_offers_the_kinds_of_annotations_a_folder_holds(page: PluginPage, d
     _choose(page, "coco")
     page.set("#importer-project", "Pets")
     page.set("#importer-annotations-file", str(annotations))
-    page.frame.wait_for_selector(".importer-split")
+    page.frame.wait_for_selector(LISTED)
     options = page.frame.eval_on_selector_all(
         "#importer-annotation-type-choice option", "options => options.map(option => option.textContent)"
     )
     assert options == ["captions (1 split)", "instances (2 splits)"]
     assert page.frame.input_value("#importer-annotation-type-choice") == "instances"
-    assert _text(page, "#importer-splits-boxes") == ["Train", "Val"]
+    assert _splits(page) == ["train", "val"]
     page.frame.select_option("#importer-annotation-type-choice", "captions")
-    page.frame.wait_for_function("() => document.querySelectorAll('.importer-split').length === 1")
-    assert _text(page, "#importer-splits-boxes") == ["Val"]
+    page.frame.wait_for_function(f"() => document.querySelectorAll('{LISTED}').length === 1")
+    assert _splits(page) == ["val"]
     body = _body(
         "coco",
         annotations_file=str(annotations),
@@ -297,12 +320,12 @@ def test_coco_drops_a_kind_of_annotations_the_folder_no_longer_holds(page: Plugi
     _choose(page, "coco")
     page.set("#importer-project", "Pets")
     page.set("#importer-annotations-file", str(annotations))
-    page.frame.wait_for_selector(".importer-split")
+    page.frame.wait_for_selector(LISTED)
     page.frame.select_option("#importer-annotation-type-choice", "captions")
-    page.frame.wait_for_function("() => document.querySelectorAll('.importer-split').length === 1")
+    page.frame.wait_for_function(f"() => document.querySelectorAll('{LISTED}').length === 1")
     captions.unlink()
     page.set("#importer-description", "Pets")
-    page.frame.wait_for_function("() => document.querySelectorAll('.importer-split').length === 2")
+    page.frame.wait_for_function(f"() => document.querySelectorAll('{LISTED}').length === 2")
     body = _import(page)
     assert (body["annotation_type"], body["splits"]) == ("", "train\nval")
 
@@ -376,12 +399,12 @@ def test_another_format_takes_none_of_the_last_ones_sources(page: PluginPage, da
     _choose(page, "yolo")
     page.set("#importer-project", "Pets")
     page.set("#importer-dataset-yaml", str(yaml))
-    page.frame.wait_for_selector(".importer-split")
+    page.frame.wait_for_selector(LISTED)
     page.frame.select_option("#importer-task", "pose")
     _choose(page, "coco")
     # A COCO import knows no pose labels.
     assert page.frame.input_value("#importer-task") == "detection"
-    assert _text(page, "#importer-splits-boxes") == []
+    assert _splits(page) == []
     _choose(page, "folder")
     page.set("#importer-folder-path", str(folder))
     page.frame.wait_for_function(
@@ -440,8 +463,8 @@ def test_a_kept_form_comes_back_with_its_ticks_and_its_edited_alias(data: Path) 
             _choose(page, "yolo")
             page.set("#importer-project", "Pets")
             page.set("#importer-dataset-yaml", str(yaml))
-            page.frame.wait_for_selector(".importer-split")
-            page.frame.uncheck('.importer-split[value="val"]')
+            page.frame.wait_for_selector(LISTED)
+            page.frame.uncheck(_tick("val"))
             page.set("#importer-alias-folder", str(data.parent))
             page.set("#importer-alias-token", "MINE")
             page.hub.wait_for_function("() => kept && kept.alias_token === 'MINE'")
@@ -452,8 +475,8 @@ def test_a_kept_form_comes_back_with_its_ticks_and_its_edited_alias(data: Path) 
         assert "importer-project-root" not in kept
         assert kept["splits"] == "train\ntest"
         with open_page(harness, capabilities=["keep"], state=kept) as page:
-            page.frame.wait_for_selector(".importer-split")
-            ticked = page.frame.eval_on_selector_all(".importer-split", "boxes => boxes.map(box => box.checked)")
+            page.frame.wait_for_selector(LISTED)
+            ticked = page.frame.eval_on_selector_all(f"{LISTED} input", "boxes => boxes.map(box => box.checked)")
             assert ticked == [True, False, True]
             assert page.frame.get_attribute('.format-card[data-format="yolo"]', "aria-pressed") == "true"
             expected = _body(
