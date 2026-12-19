@@ -5,8 +5,6 @@
 /* Import-specific styles. Classes start with the plugin id: the fragment shares the Hub page. */
 /* The SDK's source widget lays its field out beside Browse. */
 .importer-source { flex: 1; }
-.importer-splits { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
-.importer-splits label { display: flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; }
 .importer-found { margin-top: 6px; font-size: 11px; color: var(--text-muted); }
 /* One line kept free for Import's reason, so the page does not move as it comes and goes. */
 .importer-why { margin-top: 6px; line-height: 1.5; min-height: 1.5em; }
@@ -159,22 +157,23 @@
         <div class="form-help" data-modes="unlabeled">Path to a folder of images (scans recursively).</div>
       </div>
 
-      <!-- The kinds of annotations a COCO folder holds, when it holds several: chosen in the list, kept in the field. -->
+      <!-- The kinds of annotations a COCO folder holds, when it holds several: chosen in the list, kept in the field
+           with the source it was chosen in. -->
       <div class="form-group" data-modes="coco" id="importer-annotation-type-group">
         <label class="form-label" for="importer-annotation-type">Annotation Type</label>
         <input type="text" hidden id="importer-annotation-type" name="annotation_type">
+        <input type="text" hidden id="importer-annotation-type-for">
         <select id="importer-annotation-type-choice" class="form-control" autocomplete="off"
                 aria-label="Annotation Type" style="max-width:240px"></select>
         <div class="form-help">Multiple annotation types found. Select which to import.</div>
       </div>
 
-      <!-- The splits the check found: ticked in the boxes, kept one per line in the field, for the source
-           named in the field beside it. -->
+      <!-- The splits to import, one per line: the runtime draws the splits the check found, to tick. -->
       <div class="form-group" data-modes="yolo coco">
         <label class="form-label" for="importer-splits">Splits to Import</label>
-        <textarea hidden id="importer-splits" name="splits"></textarea>
-        <input type="text" hidden id="importer-splits-for">
-        <div class="importer-splits" id="importer-splits-boxes"></div>
+        <textarea hidden id="importer-splits" name="splits" data-check-list="splits"
+                  data-check-list-for="format dataset_yaml annotations_file annotation_type"
+                  data-check-list-item="split"></textarea>
         <div class="form-help" id="importer-splits-help"></div>
         <div class="importer-found" id="importer-found"></div>
       </div>
@@ -380,7 +379,6 @@
     return d.innerHTML;
   }
   function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : (/s$/.test(word) ? 'es' : 's')); }
-  function lines(text) { return text.split('\n').filter(Boolean); }
   function fire(field) { field.dispatchEvent(new Event('input', {bubbles: true})); }
 
   var form = byId('importer-form');
@@ -389,9 +387,8 @@
   var formatField = byId('importer-format');
   var sources = form.querySelectorAll('[data-source]');
   var splitsField = byId('importer-splits');
-  var splitsFor = byId('importer-splits-for');
-  var splitBoxes = byId('importer-splits-boxes');
   var annotationType = byId('importer-annotation-type');
+  var typeFor = byId('importer-annotation-type-for');
   var typeChoice = byId('importer-annotation-type-choice');
   var taskField = byId('importer-task');
   var imageFolder = byId('importer-image-folder');
@@ -403,34 +400,25 @@
   var aliasFor = byId('importer-alias-for');
   var placeholders = {images: imageFolder.placeholder, dataset: datasetName.placeholder};
 
-  // The source whose splits the check lists, per format, and what the panel says before it has listed them.
+  // The source whose splits the check lists, per format, and what the list says before one is given.
   var LISTED = {
-    yolo: {field: byId('importer-dataset-yaml'), label: 'Dataset YAML', none: 'Enter a YAML path above to auto-detect splits.',
-           reading: 'Reading the YAML…'},
-    coco: {field: byId('importer-annotations-file'), label: 'Annotations Path', none: 'Enter an annotations path above to auto-detect splits.',
-           reading: 'Reading the annotations…'},
+    yolo: {field: byId('importer-dataset-yaml'), label: 'Dataset YAML', none: 'Enter a YAML path above to auto-detect splits.'},
+    coco: {field: byId('importer-annotations-file'), label: 'Annotations Path', none: 'Enter an annotations path above to auto-detect splits.'},
   };
-  // What the check last found (its facts), as drawn; and the source it was drawn for.
+  // What the check last found (its facts), as drawn; the source it was drawn for; and the source the kinds of
+  // annotations offered were found in.
   var found = {};
   var drawn = null;
+  var typesOf = null;
 
   // ── What the form was filled in for ────────────────────
   function listedPath() {
     var listed = LISTED[formatField.value];
     return listed ? listed.field.value.trim() : '';
   }
-  // What the ticked splits belong to: a format, its source and its annotation type. (A key is kept in a
-  // text field, which holds no line break: it is written as JSON.)
-  function splitsKey() { return JSON.stringify([formatField.value, listedPath(), annotationType.value]); }
-  // Whether the splits a key belongs to were listed from the source the form names now.
-  function ofThisSource(key) {
-    try {
-      var parts = JSON.parse(key);
-      return parts[0] === formatField.value && parts[1] === listedPath();
-    } catch (error) {
-      return false;
-    }
-  }
+  // What a kind of annotations is chosen in: a format and its source. (Kept in a text field, which holds no line
+  // break: it is written as JSON.)
+  function typeSource() { return JSON.stringify([formatField.value, listedPath()]); }
   // What the alias root belongs to: a format and its sources.
   function aliasKey() {
     var parts = [formatField.value];
@@ -513,6 +501,7 @@
       el.style.display = on ? '' : 'none';
     });
     if (taskField.selectedOptions[0] && taskField.selectedOptions[0].disabled) taskField.value = taskField.options[0].value;
+    splitsField.placeholder = (LISTED[format] || {}).none || '';
     each(sources, function(field) {
       field.required = field.getAttribute('data-required').split(' ').indexOf(format) >= 0;
       form.querySelector('label[for="' + field.id + '"]').classList.toggle('required', field.required);
@@ -540,8 +529,6 @@
       listed.field.setCustomValidity(listed.label + ' was not found on ' + found['not found on']
         + ': choose a path that exists there, or set Run on to the node that holds it, to enable Import.');
     }
-    var none = splitBoxes.children.length > 0 && splitsFor.value === splitsKey() && !splitsField.value.trim();
-    splitsField.setCustomValidity(none ? 'Tick at least one split to enable Import.' : '');
     // A cloud project whose alias would point at a local disk (the alias card says more).
     aliasFolder.setCustomValidity(_tlcAliasLocationError('importer')
       ? 'Choose a local project location, or select the data from the bucket, to enable Import.' : '');
@@ -552,18 +539,14 @@
   function follow(event) {
     var target = event && event.target;
     if (target && wizard.contains(target)) return;
-    if (target && target.classList && target.classList.contains('importer-split')) {
-      var ticked = [];
-      each(splitBoxes.querySelectorAll('.importer-split'), function(box) { if (box.checked) ticked.push(box.value); });
-      splitsField.value = ticked.join('\n');
-    }
     if (target === typeChoice) annotationType.value = typeChoice.value;
     layout();
     projectName.value = projectField.value.trim();
     projectRoot.value = _tlcGetProjectRoot('importer');
-    if (splitsFor.value !== splitsKey()) {
-      if (!ofThisSource(splitsFor.value)) annotationType.value = '';
-      splitsField.value = '';
+    // A kind of annotations is the source's it was chosen in.
+    if (typeFor.value !== typeSource()) {
+      annotationType.value = '';
+      typeFor.value = typeSource();
     }
     if (aliasFor.value !== aliasKey()) aliasSource.value = '';
     followAlias();
@@ -571,56 +554,35 @@
   }
 
   // ── What the check found in the source ─────────────────
-  function boxed(facts) {
-    // One COCO file is one dataset: nothing to tick.
-    return !!LISTED[formatField.value] && (facts.splits || []).length > 0 && facts['images folder'] === undefined;
-  }
-
-  // The form takes what was found for its source: every split ticked, and the folder its alias covers.
+  // The form takes what was found for its source: the folder its alias covers. (The splits are ticked in the list
+  // the runtime draws.)
   function applyFound(facts) {
-    var changed = false, root = facts['alias root'], types = facts['annotation types'];
+    var changed = null, root = facts['alias root'], types = facts['annotation types'];
     // A folder the import does not take, and a kind of annotations the source does not hold, are not sent.
     if (formatField.value === 'coco' && facts['takes an images folder'] === false && imageFolder.value) {
       imageFolder.value = '';
-      changed = true;
+      changed = imageFolder;
     }
     if (types && annotationType.value && !(annotationType.value in types)) {
-      // The splits ticked were that kind's: the next answer lists the splits of the kind imported instead.
+      // The next answer lists the splits of the kind imported instead.
       annotationType.value = '';
-      splitsField.value = '';
-      splitsFor.value = '';
-      changed = true;
-    } else if (LISTED[formatField.value] && splitsFor.value !== splitsKey()) {
-      splitsFor.value = splitsKey();
-      if (boxed(facts)) { splitsField.value = facts.splits.join('\n'); changed = true; }
+      changed = changed || annotationType;
     }
     if (root !== undefined && (aliasSource.value !== root || aliasFor.value !== aliasKey())) {
-      changed = changed || aliasSource.value !== root;
+      if (aliasSource.value !== root) changed = changed || aliasSource;
       aliasSource.value = root;
       aliasFor.value = aliasKey();
     }
-    if (changed) fire(splitsField);
+    if (changed) fire(changed);
   }
 
-  function drawFound(facts) {
+  // `page`: what only the page draws, the splits to tick among it.
+  function drawFound(facts, page) {
     found = facts || {};
-    var format = formatField.value, listed = LISTED[format] || {};
-    var ticked = lines(splitsField.value), tick = boxed(found);
-    splitBoxes.textContent = '';
-    if (tick) found.splits.forEach(function(split) {
-      var label = document.createElement('label'), box = document.createElement('input');
-      box.type = 'checkbox';
-      box.className = 'importer-split';
-      box.setAttribute('autocomplete', 'off');
-      box.value = split;
-      box.checked = ticked.indexOf(split) >= 0;
-      label.appendChild(box);
-      label.appendChild(document.createTextNode(' ' + split.charAt(0).toUpperCase() + split.slice(1)));
-      splitBoxes.appendChild(label);
-    });
-    byId('importer-splits-help').textContent = tick ? 'Each checked split will be imported as a separate dataset.'
-      : found['not found on'] ? 'The splits are read where the import runs: every split is imported.'
-      : facts ? '' : listedPath() ? listed.reading : listed.none;
+    var format = formatField.value;
+    byId('importer-splits-help').textContent = ((page || {}).splits || []).length
+      ? 'Each checked split will be imported as a separate dataset.'
+      : found['not found on'] ? 'The splits are read where the import runs: every split is imported.' : '';
 
     var about = [];
     if (found.classes) {
@@ -638,7 +600,8 @@
     });
 
     // The kinds a source holds stay offered while another of them is read.
-    if (facts || !ofThisSource(splitsFor.value)) {
+    if (facts || typesOf !== typeSource()) {
+      typesOf = facts ? typeSource() : null;
       var types = found['annotation types'] || {};
       typeChoice.textContent = '';
       Object.keys(types).forEach(function(name) {
@@ -672,7 +635,7 @@
     var facts = verdict ? (verdict.facts || {}) : null;
     drawn = verdict ? drawnKey() : null;
     if (facts) applyFound(facts);
-    drawFound(facts);
+    drawFound(facts, verdict && verdict.page);
     gate();
   }
 
