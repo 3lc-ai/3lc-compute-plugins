@@ -261,6 +261,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a COCO folder, the images folder found beside one COCO file, and the datasets the import makes ("Makes the
   datasets pets_train, pets_val."). The dataset name may be left empty: it is the source's, shown in the field. The
   routes the page asked before (`/formats`, `/parse-yolo`, `/parse-coco`) and its `/execute` are gone.
+- **Import's splits are ticked in a list, as Export's columns are,** with Select all, Deselect all and the count
+  ("2 / 3 splits selected"), each split by its name ("train", where 0.2.4 said "Train"). The list is the SDK's,
+  drawn from the check's answer.
 - **A YOLO YAML or COCO annotations on a node's own disk.** Import's check reads the source on the Compute Service's
   machine. For a path that is not there, the page says so and waits until Run on names a node; the import then reads
   the source on that node and imports every split.

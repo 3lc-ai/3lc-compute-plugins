@@ -298,9 +298,9 @@ def test_the_check_says_what_a_csv_export_writes(monkeypatch: pytest.MonkeyPatch
     checked = _plan(format="csv", output_path=str(tmp_path)).checked()
     assert checked.facts == {"rows": 3, "writes": str(tmp_path / "export.csv")}
     assert checked.page == {
-        "table columns": [list(pair) for pair in KINDS.items()],
+        "table columns": [{"name": name, "kind": kind, "ticked": kind != "embedding"} for name, kind in KINDS.items()],
         "suggested name": "proj-ds-train.csv",
-    }, "what only the page draws stays off an approval's card"
+    }, "what only the page draws stays off an approval's card; every column but the embeddings starts ticked"
     assert _plan(format="xlsx", output_path=str(tmp_path / "x.xlsx")).facts()["writes"] == str(tmp_path / "x.xlsx")
 
 
@@ -791,18 +791,29 @@ def test_each_format_card_and_help_line_is_its_format() -> None:
 
 # What the page shows: the column list's ticks and count, the line under the output, the reason Export waits.
 SHOWN = """() => ({
-  ticked: [...document.querySelectorAll('.exporter-col')].filter(tick => tick.checked).map(tick => tick.value),
-  listed: [...document.querySelectorAll('.exporter-col')].map(tick => tick.value),
-  count: document.getElementById('exporter-col-count').textContent,
-  note: (document.querySelector('.exporter-col-note') || {}).textContent || '',
+  ticked: [...document.querySelectorAll('.tlc-check-list-item input')].filter(tick => tick.checked)
+    .map(tick => tick.value),
+  listed: [...document.querySelectorAll('.tlc-check-list-item input')].map(tick => tick.value),
+  count: document.querySelector('.tlc-check-list-count').textContent,
+  note: document.querySelector('.tlc-check-list-note').hidden ? ''
+    : document.querySelector('.tlc-check-list-note').textContent,
   writes: document.getElementById('exporter-writes').textContent,
   output: document.getElementById('exporter-output-path').value,
   why: document.querySelector('[data-start]').title,
   shown: [...new Set([...document.querySelectorAll('[name]')].filter(el => el.offsetParent)
     .map(el => el.getAttribute('name')))],
-  buttons: ['exporter-select-all', 'exporter-deselect-all'].map(id => document.getElementById(id).title),
+  buttons: [...document.querySelectorAll('.tlc-check-list-actions button')].map(button => button.title),
 })"""
-LISTED = "n => document.querySelectorAll('.exporter-col').length === n"
+LISTED = "n => document.querySelectorAll('.tlc-check-list-item').length === n"
+# The column list's buttons, and one column's tick.
+SELECT_ALL = '.tlc-check-list-actions button:text-is("Select all")'
+DESELECT_ALL = '.tlc-check-list-actions button:text-is("Deselect all")'
+
+
+def _tick(name: str) -> str:
+    return f'.tlc-check-list-item input[value="{name}"]'
+
+
 READY = "() => !document.querySelector('[data-start]').disabled"
 WRITES = "() => document.getElementById('exporter-writes').textContent"
 WAITS_FOR = "why => document.querySelector('[data-start]').title === why"
@@ -812,9 +823,9 @@ WHY = (
 )
 # What was drawn from the check, its height and the room it keeps (its inline min-height), and the top of the start
 # button below it: the writes line, or the column list.
-ROOM = """id => ({
-  height: document.getElementById(id).offsetHeight,
-  kept: document.getElementById(id).style.minHeight,
+ROOM = """selector => ({
+  height: document.querySelector(selector).offsetHeight,
+  kept: document.querySelector(selector).style.minHeight,
   below: document.querySelector('[data-start]').getBoundingClientRect().top,
 })"""
 
@@ -853,9 +864,9 @@ def test_the_page_lists_the_columns_and_starts_an_export(monkeypatch: pytest.Mon
         assert page.frame.evaluate(WRITES) == (
             "Writes s3://b/exports/export.csv, written there when the export finishes."
         )
-        page.frame.uncheck("#exporter-col-0")
+        page.frame.uncheck(_tick("image"))
         page.set("#exporter-separator", ";")
-        page.frame.wait_for_function("() => document.getElementById('exporter-col-count').textContent[0] === '3'")
+        page.frame.wait_for_function("() => document.querySelector('.tlc-check-list-count').textContent[0] === '3'")
         page.frame.wait_for_function(READY)
         page.frame.click("[data-start]")
         page.frame.wait_for_function(READY)
@@ -881,12 +892,12 @@ def test_a_csv_export_waits_for_a_ticked_column(monkeypatch: pytest.MonkeyPatch)
         page.frame.check('[name="format"][value="xlsx"]')
         page.frame.wait_for_function(READY)
         assert page.frame.evaluate(SHOWN)["buttons"] == ["", ""]
-        page.frame.click("#exporter-deselect-all")
+        page.frame.click(DESELECT_ALL)
         page.frame.wait_for_function(WAITS_FOR, arg="Tick at least one column to enable Export.")
         shown = page.frame.evaluate(SHOWN)
         assert (shown["ticked"], shown["count"]) == ([], "0 / 5 columns selected")
         assert shown["buttons"] == ["", "Nothing to deselect: no column is ticked."]
-        page.frame.click("#exporter-select-all")
+        page.frame.click(SELECT_ALL)
         page.frame.wait_for_function(READY)
         shown = page.frame.evaluate(SHOWN)
         assert shown["ticked"] == ["image", "label", "boxes", "weight", "embedding"]
@@ -932,13 +943,15 @@ def test_another_table_starts_its_ticks_over(monkeypatch: pytest.MonkeyPatch) ->
         page.set("#exporter-output-path", "/exports/x.csv")
         page.frame.check('[name="format"][value="csv"]')
         page.frame.wait_for_function(LISTED, arg=5)
-        page.frame.click("#exporter-deselect-all")
-        page.frame.check("#exporter-col-1")
+        page.frame.click(DESELECT_ALL)
+        page.frame.check(_tick("label"))
         page.frame.wait_for_function(READY)
         page.set("#exporter-table-url", OTHER)
         page.set("#exporter-table-url", URL)
+        page.frame.wait_for_function(LISTED, arg=5)
+        page.frame.wait_for_function(READY)
         assert page.frame.evaluate(SHOWN)["ticked"] == ["image", "label", "boxes", "weight"], "chosen again: anew"
-        page.frame.click("#exporter-deselect-all")
+        page.frame.click(DESELECT_ALL)
         page.set("#exporter-table-url", OTHER)
         page.frame.wait_for_function(LISTED, arg=3)
         page.frame.wait_for_function(READY)
@@ -978,7 +991,7 @@ def test_a_kept_page_comes_back_with_its_ticks(monkeypatch: pytest.MonkeyPatch) 
         "format": "csv",
         "output_path": "/exports",
         "columns": "label\nweight",
-        "exporter-columns-for": URL,
+        "exporter-columns-for": json.dumps([URL]),
     }
     with (
         PluginHarness.from_manifest(PLUGIN_DIR) as harness,
@@ -1038,16 +1051,17 @@ def test_the_page_holds_still_while_the_check_is_asked(monkeypatch: pytest.Monke
         page.set("#exporter-output-path", "/exports/x.csv")
         page.frame.wait_for_function(LISTED, arg=5)
         page.frame.wait_for_function(WRITES)
-        listed, line = page.frame.evaluate(ROOM, "exporter-col-list"), page.frame.evaluate(ROOM, "exporter-writes")
+        listed, line = page.frame.evaluate(ROOM, ".tlc-check-list"), page.frame.evaluate(ROOM, "#exporter-writes")
         page.set("#exporter-table-url", OTHER)
-        waiting = page.frame.evaluate(ROOM, "exporter-col-list")
+        waiting = page.frame.evaluate(ROOM, ".tlc-check-list")
         assert page.frame.evaluate(SHOWN)["note"] == "Loading columns…"
         assert (waiting["height"], waiting["below"]) == (listed["height"], listed["below"])
         page.frame.wait_for_function(LISTED, arg=3)
-        assert page.frame.evaluate(ROOM, "exporter-col-list")["kept"] == "", "the list's own height, once listed"
+        page.frame.wait_for_function("() => !PLUGIN_API.state.checking()")
+        assert page.frame.evaluate(ROOM, ".tlc-check-list")["kept"] == "", "the list's own height, once listed"
 
         page.set("#exporter-output-path", "/exports/y.csv")
         assert page.frame.evaluate(WRITES) == ""
-        assert page.frame.evaluate(ROOM, "exporter-writes")["height"] == line["height"]
+        assert page.frame.evaluate(ROOM, "#exporter-writes")["height"] == line["height"]
         page.frame.wait_for_function(WRITES + " === 'Writes /exports/y.csv.'")
         assert page.errors == []

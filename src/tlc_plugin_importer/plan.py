@@ -74,6 +74,10 @@ class Plan:
             **self.found,
         }
 
+    def page(self) -> dict[str, Any]:
+        """What only the page draws: the splits to tick (:func:`_splits_to_tick`)."""
+        return _splits_to_tick(self.found)
+
     def run(self, ctx: JobContext, project: str) -> None:
         """Make the tables, reporting each as it lands; the first is what Open opens.
 
@@ -173,12 +177,18 @@ def _named(name: str) -> str:
     return name
 
 
+def _splits_to_tick(found: dict[str, Any]) -> dict[str, Any]:
+    """The splits the page lists to tick, when there is a choice: those found, unless the source is one COCO file,
+    which is one dataset."""
+    return {"splits": found["splits"]} if found.get("splits") and "images folder" not in found else {}
+
+
 def _chosen(request: ImportRequest, found: list[str], facts: dict[str, Any]) -> list[str]:
     """The splits to import: every one found, or those asked for, in the order found."""
     unknown = [split for split in request.splits if split not in found]
     if unknown:
         msg = f"Choose from the splits found: {', '.join(found)}"
-        raise RequestProblems.one(msg, "splits", facts=facts)
+        raise RequestProblems.one(msg, "splits", facts=facts, page=_splits_to_tick(facts))
     return [split for split in found if not request.splits or split in request.splits]
 
 
@@ -270,7 +280,7 @@ def _plan_coco(request: ImportRequest) -> Plan:
         images = (given or hint) if one else (hint or given)
         if not images:
             msg = f"Give the folder of the images: none was found beside {pu.name_of(entry['file'])}"
-            raise RequestProblems.one(msg, "image_folder", facts=found)
+            raise RequestProblems.one(msg, "image_folder", facts=found, page=_splits_to_tick(found))
         if one:
             # One file's dataset is named as given; the name suggested for it carries its split.
             dataset = request.dataset_name or (f"{name}_{entry['split']}" if entry["split"] else name)

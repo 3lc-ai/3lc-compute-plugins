@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from tlc_plugin_sdk import ComputePlugin
+from tlc_plugin_sdk.request import Checked
 
 from tlc_plugin_importer import csv_wizard
 from tlc_plugin_importer import routes as _routes
@@ -44,15 +45,17 @@ class ImportPlugin(ComputePlugin):
             self._ui_cache = inject_scripts(raw, data_source_ui_script(), alias_ui_script(), table_landed_script())
         return self._ui_cache
 
-    def check(self, request: ImportRequest) -> dict[str, Any]:
-        """What an import would make, or why it can't be made: its datasets, and the splits and classes found.
+    def check(self, request: ImportRequest) -> dict[str, Any] | Checked:
+        """What an import would make, or why it can't be made: its datasets, and the splits and classes found, with
+        the splits for the page to tick.
 
         A YOLO YAML or COCO annotations that are not on this machine may be on the node the import runs on: the
         answer then only says so, and the job reads them there.
         """
         if not listed_here(request):
             return {"not found on": machine_name()}
-        return plan_import(request).facts()
+        plan = plan_import(request)
+        return Checked(facts=plan.facts(), page=plan.page())
 
     def prepare_job(self, ctx: JobContext) -> None:
         """Hand the wizard's uploaded file to its job process without another network hop."""

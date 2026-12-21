@@ -13,7 +13,7 @@ import pytest
 from _importer_data import FakeTlc, class_folders, coco_dataset, coco_file, detection_csv, picture, yolo_dataset
 from tlc_plugin_sdk import JobContext
 from tlc_plugin_sdk.harness import PluginHarness
-from tlc_plugin_sdk.request import RequestProblems, validate_request
+from tlc_plugin_sdk.request import Checked, RequestProblems, validate_request
 
 import tlc_plugin_importer as imp
 from tlc_plugin_importer.formats import machine_name
@@ -166,6 +166,7 @@ def test_a_yolo_import_makes_a_dataset_for_every_split_the_yaml_lists(data: Path
         "classes": 2,
         "class names": ["cat", "dog"],
     }
+    assert plan.page() == {"splits": ["train", "val", "test"]}, "the page lists them to tick"
 
 
 def test_a_yolo_import_takes_the_splits_and_the_name_it_is_given(data: Path) -> None:
@@ -185,6 +186,7 @@ def test_a_split_the_yaml_lacks_is_refused_with_the_splits_found(data: Path) -> 
     refusal = _refusal(format="yolo", dataset_yaml=str(yolo_dataset(data)), splits=["train", "test"])
     assert refusal.problems == [{"field": "splits", "message": "Choose from the splits found: train, val"}]
     assert refusal.facts["splits"] == ["train", "val"] and refusal.facts["dataset name"] == "pets"
+    assert refusal.page == {"splits": ["train", "val"]}, "the page lists them to tick again"
 
 
 def test_a_yaml_that_cannot_be_read_or_lists_no_split_is_refused(data: Path) -> None:
@@ -238,6 +240,7 @@ def test_a_coco_folder_makes_a_dataset_for_every_split_with_its_own_images(data:
         "files": ["instances_train2017.json → images/train2017", "instances_val2017.json → images/val2017"],
         "takes an images folder": False,
     }
+    assert plan.page() == {"splits": ["train", "val"]}
     chosen = plan_import(_request(format="coco", annotations_file=str(annotations), splits=["val"]))
     assert [item.dataset for item in chosen.items] == ["pets_val"]
 
@@ -249,6 +252,7 @@ def test_one_coco_file_goes_into_the_dataset_named_or_one_named_after_its_split(
     assert _image_folder(plan.items[0]) == str(data / "images" / "val2017")
     facts = plan.facts()
     assert (facts["alias root"], facts["images folder"]) == (str(data / "images" / "val2017"),) * 2
+    assert plan.page() == {}, "one file is one dataset: no splits to tick"
     # A released page's body names the dataset with its split already.
     named = plan_import(_request(format="coco", annotations_file=str(file), dataset_name="pets_val"))
     assert [item.dataset for item in named.items] == ["pets_val"]
@@ -314,7 +318,7 @@ def test_a_folder_or_a_csv_names_its_dataset_and_is_not_read_by_the_check(data: 
 
 
 def test_the_wizards_import_has_no_plan() -> None:
-    assert imp.ImportPlugin().check(_request(format="csv", session_id="abc")) == {}
+    assert imp.ImportPlugin().check(_request(format="csv", session_id="abc")) == Checked(facts={}, page={})
 
 
 @pytest.mark.parametrize(("format_name", "field"), [("yolo", "dataset_yaml"), ("coco", "annotations_file")])
@@ -346,6 +350,7 @@ def test_a_coco_file_or_a_folder_whose_files_bring_no_images_takes_an_images_fol
     assert problem["field"] == "image_folder"
     assert problem["message"] == "Give the folder of the images: none was found beside instances_val2017.json"
     assert refusal.facts["takes an images folder"] is True
+    assert refusal.page == {}
     given = plan_import(_request(format="coco", annotations_file=str(bare), image_folder=str(data / "images")))
     assert [_image_folder(item) for item in given.items] == [str(data / "images")]
 

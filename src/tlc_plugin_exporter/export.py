@@ -363,9 +363,13 @@ def plan_export(request: ExportRequest) -> Plan:
     columns = list(table.columns)
     drawn: dict[str, Any] = {}
     if name in TABULAR:
-        # In the table's order, as pairs: a page reads an object's keys that look like numbers ("2023") first.
+        # The list the page ticks, in the table's order (a list: a page reads an object's keys that look like numbers,
+        # "2023", first); every column but the embeddings starts ticked.
         schemas = table.rows_schema.values
-        drawn["table columns"] = [[column, _classify_column_type(schemas[column], column)] for column in columns]
+        kinds = {column: _classify_column_type(schemas[column], column) for column in columns}
+        drawn["table columns"] = [
+            {"name": column, "kind": kinds[column], "ticked": kinds[column] != "embedding"} for column in columns
+        ]
     drawn["suggested name"] = suggested_name(
         table.project_name or "", getattr(table, "dataset_name", "") or "", table.name or "", name
     )
