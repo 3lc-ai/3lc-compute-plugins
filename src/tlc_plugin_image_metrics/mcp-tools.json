@@ -54,7 +54,7 @@
           "output_name_suffix": {
             "default": "metrics",
             "description": "Appended to each table's name, after a hyphen, to name its new table",
-            "maxLength": 100,
+            "maxLength": 255,
             "minLength": 1,
             "type": "string"
           }

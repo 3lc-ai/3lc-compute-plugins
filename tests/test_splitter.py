@@ -150,7 +150,11 @@ def test_the_pages_values_are_taken_as_it_types_them() -> None:
         ({"mode": "binary_sweep", "counts": [5, 0]}, "counts", "Give different numbers, each 1 or more"),
         ({"mode": "binary_sweep", "counts": "10, abc"}, "counts", "Give whole numbers; abc is not one"),
         ({"mode": "binary_sweep", "counts": list(range(1, 52))}, "counts", "Give 50 numbers or fewer"),
-        ({"mode": "binary_sweep", "counts": [5], "table_name": "a/b"}, "table_name", "Give one name, not a path"),
+        (
+            {"mode": "binary_sweep", "counts": [5], "table_name": "a/b"},
+            "table_name",
+            "A 3LC name cannot hold “/”; give a name without it",
+        ),
     ],
 )
 def test_each_mode_asks_for_its_own_fields_by_name(fields: dict[str, Any], field: str, message: str) -> None:

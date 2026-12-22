@@ -120,6 +120,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   saying so and naming the fix: set `AWS_PROFILE` or access keys in the compute service's environment and restart
   it.
 
+- **Split, Merge, Import and Image Metrics refuse a name 3LC refuses before the job starts.** A new table's or
+  dataset's name (or Image Metrics' suffix) with a character 3LC refuses, such as a `.`, or over 255 bytes, is
+  refused by the form's check, naming the characters ("A 3LC name cannot hold “.”; give a name without it"), where
+  the job failed in 3LC.
+
 ### Changed
 
 - The plugins need a Compute Service 1.4 or later and plugin SDK 0.9 (`3lc-compute-plugin-sdk>=0.9.0,<0.10.0`),

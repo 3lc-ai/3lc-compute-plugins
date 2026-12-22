@@ -166,7 +166,7 @@ def test_the_metrics_are_taken_as_the_page_keeps_them() -> None:
             "metric_ids: There is no metric glow, fog: choose the metrics from",
         ),
         ({"output_name_suffix": " "}, "output_name_suffix: Fill in a suffix for the new tables' names"),
-        ({"output_name_suffix": "a/b"}, "output_name_suffix: Give one name, not a path"),
+        ({"output_name_suffix": "a/b"}, "output_name_suffix: A 3LC name cannot hold “/”; give a name without it"),
     ],
 )
 def test_a_request_that_cant_be_measured_says_what_to_do(fields: dict[str, Any], sentence: str) -> None:

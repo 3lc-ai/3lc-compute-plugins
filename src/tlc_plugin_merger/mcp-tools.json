@@ -18,13 +18,13 @@
           "dataset_name": {
             "default": "",
             "description": "The new table's dataset; empty: the first table's",
-            "maxLength": 100,
+            "maxLength": 255,
             "type": "string"
           },
           "table_name": {
             "default": "",
             "description": "The new table's name; empty: made from the tables' names, like a_b_merged. Numbered when the dataset already has a table of that name",
-            "maxLength": 100,
+            "maxLength": 255,
             "type": "string"
           }
         },
