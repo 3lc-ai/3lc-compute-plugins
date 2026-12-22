@@ -86,13 +86,13 @@
           "dataset_name": {
             "default": "",
             "description": "The dataset to make; with several splits, the start of each dataset's name. Empty: the name of the source",
-            "maxLength": 100,
+            "maxLength": 255,
             "type": "string"
           },
           "table_name": {
             "default": "",
             "description": "The table's name in its dataset; empty: initial",
-            "maxLength": 100,
+            "maxLength": 255,
             "type": "string"
           },
           "description": {
@@ -145,7 +145,7 @@
           "output_table_name": {
             "default": "",
             "description": "csv, extend_existing: the new table's name",
-            "maxLength": 100,
+            "maxLength": 255,
             "type": "string"
           }
         },

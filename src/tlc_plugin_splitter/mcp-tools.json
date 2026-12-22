@@ -119,7 +119,7 @@
           "table_name": {
             "default": "",
             "description": "The new table's name; for binary_sweep, the start of each new table's name. Only when mode is weighted_subset or binary_sweep.",
-            "maxLength": 100,
+            "maxLength": 255,
             "type": "string",
             "when": {
               "mode": [

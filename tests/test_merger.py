@@ -127,8 +127,11 @@ def test_a_request_is_its_tables_in_order() -> None:
     [
         ({"table_urls": [A]}, "table_urls: Add another table to merge"),
         ({"table_urls": [A, " "]}, "table_urls: Every table needs a URL: remove the empty one"),
-        ({"table_urls": [A, B], "table_name": "a/b"}, "table_name: Give one name, not a path"),
-        ({"table_urls": [A, B], "dataset_name": ".."}, "dataset_name: Give one name, not a path"),
+        ({"table_urls": [A, B], "table_name": "a/b"}, "table_name: A 3LC name cannot hold “/”; give a name without it"),
+        (
+            {"table_urls": [A, B], "dataset_name": ".."},
+            "dataset_name: A 3LC name cannot hold “.”; give a name without it",
+        ),
     ],
 )
 def test_a_request_that_cant_be_a_merge_says_what_to_do(fields: dict[str, Any], sentence: str) -> None:

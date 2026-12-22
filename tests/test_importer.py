@@ -97,8 +97,14 @@ def test_the_pages_values_are_taken_as_it_types_them() -> None:
         ({"format": "yolo"}, "Give the dataset's YAML file (dataset_yaml)"),
         ({"format": "coco", "annotations_file": "/d/a.json", "task": "pose"}, "A COCO import reads detection or"),
         ({"format": "folder", "folder_path": "pets"}, "folder_path: Give an absolute path or a bucket URL, not 'pets'"),
-        ({"format": "folder", "folder_path": "/d", "dataset_name": "a/b"}, "dataset_name: Give one name, not a path"),
-        ({"format": "folder", "folder_path": "/d", "table_name": ".."}, "table_name: Give one name, not a path"),
+        (
+            {"format": "folder", "folder_path": "/d", "dataset_name": "a/b"},
+            "dataset_name: A 3LC name cannot hold “/”; give a name without it",
+        ),
+        (
+            {"format": "folder", "folder_path": "/d", "table_name": ".."},
+            "table_name: A 3LC name cannot hold “.”; give a name without it",
+        ),
     ],
 )
 def test_each_format_asks_for_its_own_fields(fields: dict[str, Any], message: str) -> None:
